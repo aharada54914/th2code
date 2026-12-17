@@ -1,14 +1,20 @@
-import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import { build } from "esbuild";
 import { _electron as electron } from "playwright";
 
 import { task, question, answer } from "./approval-provider.mjs";
 
-const home = realpathSync(mkdtempSync(join(tmpdir(), "th2-approval-")));
+const assert = NodeAssert.default;
+const { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } = NodeFS;
+const { tmpdir } = NodeOS;
+const { join, resolve } = NodePath;
+const { fileURLToPath } = NodeURL;
+
+const home = realpathSync.native(mkdtempSync(join(tmpdir(), "th2-approval-")));
 const profile = join(home, "profile");
 const project = join(home, "offline-project");
 async function prepare() {
@@ -43,7 +49,11 @@ async function prepare() {
 
 async function exercise(page) {
   page.setDefaultTimeout(15000);
-  await page.waitForURL(pathToFileURL(join(home, "index.html")).href);
+  const index = join(home, "index.html");
+  await page.waitForURL(
+    (url) => url.protocol === "file:" && !/[?#]/.test(url.href) && fileURLToPath(url) === index,
+    { waitUntil: "domcontentloaded" },
+  );
   const state = () => page.evaluate(() => window.th2.send({ type: "state" }));
   const models = await page.evaluate(
     async () =>

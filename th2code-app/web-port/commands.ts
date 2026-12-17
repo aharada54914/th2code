@@ -35,6 +35,33 @@ function store<T>(initial: T) {
   };
 }
 
+type DecisionRun = { stopping: boolean; error?: string };
+export const decisionRun = store<DecisionRun | null>(null);
+
+export function publishDecision(state: State | null) {
+  const running = state?.decision === "判定中";
+  if (running !== !!decisionRun.get()) decisionRun.set(running ? { stopping: false } : null);
+}
+
+export async function stopDecision(run: DecisionRun) {
+  if (run.stopping || decisionRun.get() !== run) return;
+  const pending = { stopping: true };
+  decisionRun.set(pending);
+  try {
+    const bridge = (window as Window & { th2?: Bridge }).th2;
+    if (!bridge) throw Error("デスクトップに接続できません。");
+    const state = await bridge.send({ type: "stopDecision" });
+    if (decisionRun.get() === pending)
+      window.dispatchEvent(new CustomEvent("th2:state", { detail: state }));
+  } catch (cause) {
+    if (decisionRun.get() === pending)
+      decisionRun.set({
+        stopping: false,
+        error: cause instanceof Error ? cause.message : "判定を停止できませんでした。",
+      });
+  }
+}
+
 export const teamDraft = store<TeamDraft | null>(null);
 export const recipient = store<{ sessionId: string; agent: number; target: Target } | null>(null);
 export const defaultBudget = {
@@ -44,7 +71,44 @@ export const defaultBudget = {
   maxTokens: "",
   strict: false,
 };
-export const budgetDraft = store(defaultBudget);
+const budgetKey = "th2code.budget.v1";
+
+function validatedDraft(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 5 ||
+    !("maxRuns" in value && typeof value.maxRuns === "string") ||
+    !("maxTurns" in value && typeof value.maxTurns === "string") ||
+    !("maxSeconds" in value && typeof value.maxSeconds === "string") ||
+    !("maxTokens" in value && typeof value.maxTokens === "string") ||
+    !("strict" in value && typeof value.strict === "boolean")
+  )
+    throw Error("Invalid budget draft");
+  const { maxRuns, maxTurns, maxSeconds, maxTokens, strict } = value;
+  const fields = { maxRuns, maxTurns, maxSeconds, maxTokens, strict };
+  readBudget(fields);
+  return fields;
+}
+
+function loadBudget() {
+  try {
+    const raw = localStorage.getItem(budgetKey);
+    return raw === null ? defaultBudget : validatedDraft(JSON.parse(raw));
+  } catch {
+    return defaultBudget;
+  }
+}
+
+export const budgetDraft = store(loadBudget());
+budgetDraft.subscribe(() => {
+  try {
+    localStorage.setItem(budgetKey, JSON.stringify(validatedDraft(budgetDraft.get())));
+  } catch {
+    // Keep incomplete edits in memory and leave the last valid save intact.
+  }
+});
 
 function limit(value: string, max: number, name: string) {
   if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > max)

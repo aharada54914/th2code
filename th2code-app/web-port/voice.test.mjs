@@ -1,9 +1,14 @@
-import { createRequire } from "node:module";
-import assert from "node:assert/strict";
-import { test } from "node:test";
-import { getEventListeners } from "node:events";
+import * as NodeModule from "node:module";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeTest from "node:test";
+import * as NodeEvents from "node:events";
 import { VoiceInputController } from "../../packages/client-runtime/src/voice-input/controller.ts";
 import { localVoice, startTestVoice } from "./voice.tsx";
+
+const { createRequire } = NodeModule;
+const assert = NodeAssert.default;
+const { test } = NodeTest;
+const { getEventListeners } = NodeEvents;
 
 test(
   "voice sessions release on cancellation, disposal, completion and device loss",

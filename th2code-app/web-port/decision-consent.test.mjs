@@ -1,6 +1,9 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeTest from "node:test";
 import { sendLocal, teamDraft } from "./commands.ts";
+
+const assert = NodeAssert.default;
+const test = NodeTest.default;
 
 const request = {
   project: "/demo",

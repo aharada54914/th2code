@@ -1,5 +1,8 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+
+const { readFile, writeFile } = NodeFSP;
+const { extname, join } = NodePath;
 
 const types = {
   ".woff": "font/woff",

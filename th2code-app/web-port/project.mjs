@@ -1,4 +1,6 @@
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
+
+const { fileURLToPath } = NodeURL;
 
 const components = "/apps/web/src/components/";
 const adapter = JSON.stringify(fileURLToPath(new URL("./project.ts", import.meta.url)));

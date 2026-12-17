@@ -1,4 +1,6 @@
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
+
+const { fileURLToPath } = NodeURL;
 
 const adapter = JSON.stringify(fileURLToPath(new URL("./archive.ts", import.meta.url)));
 

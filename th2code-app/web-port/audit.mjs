@@ -1,8 +1,14 @@
-import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
+
+const assert = NodeAssert.default;
+const { createHash } = NodeCrypto;
+const { lstatSync, readdirSync, readFileSync, realpathSync } = NodeFS;
+const { createRequire } = NodeModule;
+const { dirname, join, relative, resolve } = NodePath;
 
 const { getLineInfo, parse } = createRequire(import.meta.url)("acorn");
 const app = dirname(import.meta.dirname);

@@ -130,7 +130,7 @@ async function settingsPage(page, name) {
     .click();
 }
 
-async function launch(again) {
+async function launch(again, failedConnection) {
   let control = null;
   const log = join(home, "control-" + Number(again) + ".json");
   const app = await electron.launch({
@@ -362,6 +362,17 @@ async function launch(again) {
     }
     if (replay && again) {
       await closeSettings(page);
+      if (fault) {
+        const session = threads.getByRole("option", { name: connectionTask });
+        await session.press("Enter");
+        await threads.getByRole("option", { name: connectionTask, selected: true }).waitFor();
+        await page.getByRole("alert").waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "接続欄へ", exact: true }).press("Enter");
+        await page.locator("#pane-connections").waitFor();
+        await page.locator(`#probe-${failedConnection}:focus`).waitFor();
+        await closeSettings(page);
+        await threads.getByRole("option", { name: connectionTask, selected: true }).waitFor();
+      }
       await page.keyboard.press("ControlOrMeta+k");
       const search = page.getByRole("combobox", { name: "コマンドやスレッドを検索" });
       await search.and(page.locator(":focus")).waitFor();
@@ -562,11 +573,33 @@ async function launch(again) {
     ...report,
   });
 }
+const connectionTask = "子エージェントの接続失敗";
+function seedConnectionFailure() {
+  const seed = new DatabaseSync(dbFile);
+  try {
+    const { members } = seed.prepare("SELECT members FROM sessions WHERE status='failed'").get();
+    const team = JSON.parse(members);
+    const agent = team.findIndex((member, i) => i > 0 && member.target.connectionId !== "codex");
+    assert.ok(agent > 0);
+    seed
+      .prepare("INSERT INTO sessions(id,project,task,members,status) VALUES (?,?,?,?, 'failed')")
+      .run("connection-failure", project, connectionTask, members);
+    seed
+      .prepare(
+        "INSERT INTO events(eventId,sessionId,agent,seq,kind,text) VALUES (?,?,?,1,'failed',?)",
+      )
+      .run("connection-error", "connection-failure", agent, "認証に失敗しました");
+    return team[agent].target.connectionId;
+  } finally {
+    seed.close();
+  }
+}
+
 const failures = [];
 let db;
 try {
   await launch(false);
-  await launch(true);
+  await launch(true, fault ? seedConnectionFailure() : undefined);
   db = new DatabaseSync(dbFile, { readOnly: true });
   assert.equal(db.prepare("pragma user_version").get().user_version, 1);
   if (history) {

@@ -1,13 +1,19 @@
-import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "node:test";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeTest from "node:test";
 import { transformSync } from "esbuild";
 import { Store } from "../host/store.ts";
 import { command } from "../host/engine.ts";
 import { commandSource } from "./commands.mjs";
 import { projectSource } from "./project.mjs";
+
+const assert = NodeAssert.default;
+const { mkdtempSync, readFileSync, rmSync } = NodeFS;
+const { tmpdir } = NodeOS;
+const { join } = NodePath;
+const { test } = NodeTest;
 
 test("legacy sessions and empty folders survive restart, only picked paths can be added", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "th2-project-"));

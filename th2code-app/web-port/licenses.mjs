@@ -1,7 +1,11 @@
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import boundary from "./boundary.mjs";
+
+const { readdirSync, readFileSync, realpathSync, writeFileSync } = NodeFS;
+const { join, resolve } = NodePath;
+const { fileURLToPath } = NodeURL;
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(path, "utf8").trim();

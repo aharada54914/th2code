@@ -1,4 +1,6 @@
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
+
+const { fileURLToPath } = NodeURL;
 
 export function teamSource(path, source) {
   if (!path.endsWith("/apps/web/src/components/settings/ProviderSettingsPanel.tsx")) return source;

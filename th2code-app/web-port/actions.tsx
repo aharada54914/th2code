@@ -10,7 +10,7 @@ import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import type { Ask, Bridge, Command, State, Target } from "../contract";
 
-import { isActive, recipient } from "./commands";
+import { decisionRun, isActive, publishDecision, recipient, stopDecision } from "./commands";
 
 type Action = Extract<Command, { type: "stop" | "retry" }>;
 const subscribers = new Set<() => void>();
@@ -45,6 +45,7 @@ type Approval = {
 let approvals: Approval[] = [];
 let signature = "[[],[]]";
 export function publishActions(state: State | null) {
+  publishDecision(state);
   const next = pending(state);
   const requests = (state?.asks ?? []).map((ask) => {
     const owner = state?.sessions.find((s) => s.id === ask.sessionId);
@@ -118,6 +119,35 @@ function ApprovalOptions({ ask }: { ask: Ask }) {
       </div>
       {error && <p role="alert">{error}</p>}
     </>
+  );
+}
+
+export function HostDecision() {
+  const run = useSyncExternalStore(decisionRun.subscribe, decisionRun.get);
+  const canOperate = useEnvironmentScope(localId, AuthOrchestrationOperateScope);
+  if (!run) return null;
+  return (
+    <section
+      aria-label="Decision 2"
+      className="fixed inset-x-3 top-12 z-50 mx-auto max-w-md rounded-2xl bg-background p-3 text-sm shadow-lg"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span role="status">Decision 2 · {run.stopping ? "停止中" : "判定中"}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!canOperate || run.stopping}
+          onClick={() => {
+            if (canOperate && readEnvironmentScope(localId, AuthOrchestrationOperateScope))
+              void stopDecision(run);
+          }}
+        >
+          判定を停止
+        </Button>
+      </div>
+      {run.error && <p role="alert">{run.error}</p>}
+    </section>
   );
 }
 

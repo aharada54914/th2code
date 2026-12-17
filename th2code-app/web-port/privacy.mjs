@@ -1,5 +1,8 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+const { readFileSync, readdirSync } = NodeFS;
+const { dirname, join } = NodePath;
 
 // GT bundles every locale, including messages from excluded screens. Match by
 // English message ID so a translated command cannot survive in another locale.

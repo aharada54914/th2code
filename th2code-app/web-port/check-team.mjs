@@ -1,8 +1,8 @@
-import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import { build } from "esbuild";
 import { _electron as electron } from "playwright";
 import {
@@ -14,7 +14,13 @@ import {
 } from "../scripts/packaged-web-ui.mjs";
 import { Store } from "../host/store.ts";
 
-const home = realpathSync(mkdtempSync(join(tmpdir(), "th2-team-")));
+const assert = NodeAssert.default;
+const { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } = NodeFS;
+const { tmpdir } = NodeOS;
+const { join, resolve } = NodePath;
+const { fileURLToPath } = NodeURL;
+
+const home = realpathSync.native(mkdtempSync(join(tmpdir(), "th2-team-")));
 const profile = join(home, "profile");
 const project = join(home, "team-first");
 const other = join(home, "team-second");
@@ -89,7 +95,11 @@ async function prepare() {
 
 async function exercise(page) {
   page.setDefaultTimeout(10000);
-  await page.waitForURL(pathToFileURL(join(home, "index.html")).href);
+  const index = join(home, "index.html");
+  await page.waitForURL(
+    (url) => url.protocol === "file:" && !/[?#]/.test(url.href) && fileURLToPath(url) === index,
+    { waitUntil: "domcontentloaded" },
+  );
   const button = (name) => page.getByRole("button", { name, exact: true });
   const state = () => page.evaluate(() => window.th2.send({ type: "state" }));
   const initial = await page.evaluate(() =>

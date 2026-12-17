@@ -1,13 +1,22 @@
-import assert from "node:assert/strict";
-import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { _electron as electron } from "playwright";
 import { Store } from "../host/store.ts";
 
-assert(process.argv.length === 3, "Usage: node web-port/check-threads.mjs <packaged executable>");
-const executablePath = realpathSync(process.argv[2]);
-accessSync(executablePath, constants.X_OK);
+const assert = NodeAssert.default;
+const { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, rmSync } = NodeFS;
+const { tmpdir } = NodeOS;
+const { join, resolve } = NodePath;
+
+assert(
+  process.argv.length === 3 && process.argv[2],
+  "Usage: node web-port/check-threads.mjs <--staged | packaged executable>",
+);
+const staged = process.argv[2] === "--staged";
+const executablePath = staged ? undefined : realpathSync(process.argv[2]);
+if (executablePath) accessSync(executablePath, constants.X_OK);
 const home = realpathSync(mkdtempSync(join(tmpdir(), "th2-thread-")));
 const profile = join(home, "profile");
 const project = join(home, "fixture-project");
@@ -23,6 +32,7 @@ const env = {
   TEMP: home,
   LANG: "en_US.UTF-8",
 };
+if (staged) env.TH2_NODE = process.execPath;
 if (process.platform === "win32") {
   env.USERPROFILE = home;
   env.APPDATA = join(home, "AppData", "Roaming");
@@ -51,6 +61,7 @@ async function launch(check) {
       "--lang=en-US",
       "--disable-background-networking",
       "--host-resolver-rules=MAP * ~NOTFOUND",
+      ...(staged ? [resolve(".audit/production")] : []),
     ],
     env,
   });

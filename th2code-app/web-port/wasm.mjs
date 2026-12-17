@@ -1,4 +1,6 @@
-import { createRequire } from "node:module";
+import * as NodeModule from "node:module";
+
+const { createRequire } = NodeModule;
 
 const upstream = createRequire(new URL("../../apps/web/package.json", import.meta.url));
 const runtimePath = "apps/web/src/terminal/ghostty/runtime.ts";

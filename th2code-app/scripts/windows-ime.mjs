@@ -12,13 +12,13 @@ import { _electron as electron } from "playwright";
 import { target } from "./windows-siblings-check.mjs";
 
 const legacy = "05d428a";
-const current = "8cfee52";
+const portable = "8cfee52";
 const zipHashes = {
   x64: "0f9d8ba2eae63f03d2ac978ba2042e21ea4c6b55e11ebbee5e0e9c0c0359ef93",
   arm64: "6ebebc8ed0751c721e61914884d9daaf5bef01bb0036ad6139038f868a196b1e",
 };
 const hash = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const currentPins = {
+const portablePins = {
   x64: {
     archive: "2900177d1de0731d6f3803bb268783c0eb7e32306f3812a6cd5c8fb8adb66a51",
     binary: "d267d8864d4243c946d40a47b9317955cb1dd1b265ad6dcfad50dbbc50953787",
@@ -30,18 +30,52 @@ const currentPins = {
     helper: "f09727e81a64c0609fce47f7d04c24409bf8edaeb96b853a0c45a4a9efd7cbdb",
   },
 };
+// After npm run build:desktop on Windows, save --print-staged-pin separately.
+// Supply --staged <sha256> both for observation and for --check <result.json>.
+const staged = resolve(import.meta.dirname, "../.audit/production");
+function stagedPackage(arch) {
+  assert.equal(process.platform, "win32");
+  assert.equal(arch, process.arch);
+  const manifest = JSON.parse(readFileSync(join(staged, "package.json"), "utf8"));
+  assert.equal(manifest.main, "dist/main.cjs");
+  const files = [
+    "package.json",
+    "dist/main.cjs",
+    "dist/preload.cjs",
+    "dist/index.html",
+    "dist/ui.js",
+    "dist/ui.css",
+    `native-bin/${arch}/th2-job.exe`,
+  ];
+  const inputs = files.map((name) => [name, hash(join(staged, name))]);
+  const binary = hash(electronPath());
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ arch, binary, inputs }))
+    .digest("hex");
+  return { platform: "win32", arch, build: "staged", binary, digest };
+}
+
+function electronPath() {
+  return resolve(import.meta.dirname, "../node_modules/electron/dist/electron.exe");
+}
+
 export function expected(arch, build = legacy) {
   assert.ok(["x64", "arm64"].includes(arch));
+  if (build.startsWith("staged:")) {
+    const pinned = stagedPackage(arch);
+    assert.equal(build, "staged:" + pinned.digest, "Staged desktop pin mismatch");
+    return pinned;
+  }
   if (build === legacy) {
     const entry = target("win-" + arch);
     assert.equal(entry.build, build);
     assert.equal(entry.archive, zipHashes[arch]);
     return entry;
   }
-  assert.equal(build, current);
+  assert.equal(build, portable);
   const manifestCommit = "8cfee524c61e35ed29774203323b9a5dc51b933d";
   const asar = "e6abc52a51d744e0f9a616e741c8c8a0a4f587d581786ad17dc7950f0386ddb3";
-  const pins = currentPins[arch];
+  const pins = portablePins[arch];
   const read = (name) =>
     readFileSync(
       new URL(`../artifacts/verification/${build}/packages/${name}`, import.meta.url),
@@ -312,9 +346,11 @@ async function run(build) {
     package: pinned,
   };
   validateHost(host, build);
-  assert.equal(hash(zip), pinned.archive);
+  const isStaged = pinned.build === "staged";
+  if (!isStaged) assert.equal(hash(zip), pinned.archive);
   mkdirSync(".audit", { recursive: true });
-  const out = mkdtempSync(build === legacy ? ".audit/winime05d-" : ".audit/winime8cfee52-");
+  const label = isStaged ? "-staged" : build === legacy ? "05d" : portable;
+  const out = mkdtempSync(`.audit/winime${label}-`);
   const home = realpathSync(mkdtempSync(join(tmpdir(), "th2-ime-")));
   const data = join(home, "profile"),
     project = join(home, "project"),
@@ -333,25 +369,27 @@ async function run(build) {
     for (const path of [data, project, pkg]) mkdirSync(path);
     const SystemRoot = process.env.SystemRoot;
     const system = join(SystemRoot, "System32");
-    execFileSync(join(system, "tar.exe"), ["-xf", zip, "-C", pkg], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    const executablePath = join(pkg, "th2code.exe"),
-      asar = join(pkg, "resources", "app.asar");
-    report.package = {
-      ...pinned,
-      binary: hash(executablePath),
-      asar: hash(asar),
-      helper: hash(join(pkg, "resources", "th2-job.exe")),
-      archive: hash(zip),
-    };
-    assert.deepEqual(report.package, pinned);
+    const executablePath = isStaged ? electronPath() : join(pkg, "th2code.exe");
+    const appPath = isStaged ? staged : join(pkg, "resources", "app.asar");
+    if (!isStaged) {
+      execFileSync(join(system, "tar.exe"), ["-xf", zip, "-C", pkg], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      report.package = {
+        ...pinned,
+        binary: hash(executablePath),
+        asar: hash(appPath),
+        helper: hash(join(pkg, "resources", "th2-job.exe")),
+        archive: hash(zip),
+      };
+      assert.deepEqual(report.package, pinned);
+    }
     seed(data, project);
     app = await electron.launch({
       executablePath,
       chromiumSandbox: true,
-      args: ["--user-data-dir=" + data],
+      args: ["--user-data-dir=" + data, ...(isStaged ? [staged] : [])],
       env: {
         SystemRoot,
         PATH: system,
@@ -375,10 +413,11 @@ async function run(build) {
       platform: process.platform,
       arch: process.arch,
     }));
-    assert.ok(info.packaged && info.sandbox && info.platform === "win32" && info.arch === arch);
+    assert.equal(info.packaged, !isStaged);
+    assert.ok(info.sandbox && info.platform === "win32" && info.arch === arch);
     for (const [actual, want] of [
       [info.exe, executablePath],
-      [info.asar, asar],
+      [info.asar, appPath],
       [info.profile, data],
     ])
       assert.equal(realpathSync(actual), realpathSync(want));
@@ -457,18 +496,27 @@ if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
     let build;
-    if (args[0] === "--build") {
-      build = args.splice(0, 2)[1];
-      assert.ok([legacy, current].includes(build));
-    }
-    if (args.length === 2 && args[0] === "--check") {
-      const report = JSON.parse(readFileSync(args[1], "utf8"));
-      assert.equal(report.pass, true);
-      assert.deepEqual(report.counts, check(report, build));
-      console.log("保存記録の順序と版照合 PASS", report.package.build, report.arch);
+    if (args[0] === "--print-staged-pin") {
+      assert.equal(args.length, 1);
+      console.log(stagedPackage(process.arch).digest);
     } else {
-      assert.equal(args.length, 0);
-      await run(build ?? legacy);
+      if (args[0] === "--staged") {
+        const digest = args.splice(0, 2)[1];
+        assert.match(digest, /^[a-f0-9]{64}$/);
+        build = "staged:" + digest;
+      } else if (args[0] === "--build") {
+        build = args.splice(0, 2)[1];
+        assert.ok([legacy, portable].includes(build));
+      }
+      if (args.length === 2 && args[0] === "--check") {
+        const report = JSON.parse(readFileSync(args[1], "utf8"));
+        assert.equal(report.pass, true);
+        assert.deepEqual(report.counts, check(report, build));
+        console.log("保存記録の順序と版照合 PASS", report.package.build, report.arch);
+      } else {
+        assert.equal(args.length, 0);
+        await run(build ?? legacy);
+      }
     }
   } catch {
     console.error("Windows IME 試験未成立");

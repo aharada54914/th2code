@@ -1,5 +1,8 @@
-import assert from "node:assert/strict";
-import { createRequire, registerHooks } from "node:module";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeModule from "node:module";
+
+const assert = NodeAssert.default;
+const { createRequire, registerHooks } = NodeModule;
 
 const { test } = process.env.VITEST ? await import("vite-plus/test") : await import("node:test");
 

@@ -1,8 +1,13 @@
-import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import electron from "electron";
+
+const { spawn } = NodeChildProcess;
+const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = NodeFS;
+const { tmpdir } = NodeOS;
+const { join, resolve } = NodePath;
 
 // Use the existing production host as read-only input for the isolated desktop.
 await import("../scripts/privacy.mjs");

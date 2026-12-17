@@ -157,19 +157,22 @@ function connect() {
       // The bridge has sequence numbers but no dates. Keep first observation times across polls.
       const now = DateTime.makeUnsafe(Date.now());
       const nextProjects = new Map<string, ReturnType<typeof projectFor>>();
+      const registered = state.projects && new Set(state.projects);
       for (const path of [state.project, ...state.sessions.map((s) => s.project)]) {
-        if (path && !nextProjects.has(path))
-          nextProjects.set(path, projects.get(path) ?? projectFor(path, DateTime.formatIso(now)));
+        if (!path?.trim() || (registered && !registered.has(path)) || nextProjects.has(path))
+          continue;
+        nextProjects.set(path, projects.get(path) ?? projectFor(path, DateTime.formatIso(now)));
       }
       const next = new Map<string, Detail>();
       const generation = shell.generation + 1;
       const approvals = new Set(state.asks.map((ask) => ask.sessionId));
       let changed =
         selectedProject !== state.project ||
-        details.size !== state.sessions.length ||
         projects.size !== nextProjects.size ||
         [...nextProjects.keys()].some((path) => !projects.has(path));
       for (const session of state.sessions) {
+        const project = nextProjects.get(session.project);
+        if (!project) continue;
         const events = bySession.get(session.id) ?? [];
         const prior = details.get(session.id);
         // host/store.ts returns an append-only log ordered by rowid.
@@ -183,7 +186,7 @@ function connect() {
         changed = true;
         const projection = projectSession(
           session,
-          nextProjects.get(session.project)!.id,
+          project.id,
           events,
           now,
           prior?.data,
@@ -198,7 +201,7 @@ function connect() {
           );
         next.set(session.id, { ...projection, key, publish });
       }
-      if (!changed && !offline) return;
+      if (!changed && details.size === next.size && !offline) return;
       Atom.batch(() => {
         if (offline) {
           setAuth(AsyncResult.success(auth));

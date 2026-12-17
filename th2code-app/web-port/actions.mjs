@@ -1,4 +1,6 @@
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
+
+const { fileURLToPath } = NodeURL;
 
 const adapter = JSON.stringify(fileURLToPath(new URL("./actions.tsx", import.meta.url)));
 
@@ -18,9 +20,9 @@ export function actionSource(path, source) {
   if (path.endsWith("/apps/web/src/components/AppSidebarLayout.tsx")) {
     replace(
       "<BackgroundThreadAnnouncer />",
-      "<HostApprovals />\n        <BackgroundThreadAnnouncer />",
+      "<HostDecision />\n        <HostApprovals />\n        <BackgroundThreadAnnouncer />",
     );
-    return `import { HostApprovals } from ${adapter};\n${source}`;
+    return `import { HostApprovals, HostDecision } from ${adapter};\n${source}`;
   }
   if (!path.endsWith("/apps/web/src/components/ChatView.tsx")) return source;
 

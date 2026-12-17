@@ -1,4 +1,6 @@
-import { isAbsolute, resolve } from "node:path";
+import * as NodePath from "node:path";
+
+const { isAbsolute, resolve } = NodePath;
 
 const local = resolve(import.meta.dirname, "boundary");
 const web = resolve(import.meta.dirname, "../../apps/web/src");

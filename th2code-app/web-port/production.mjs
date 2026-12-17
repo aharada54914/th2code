@@ -1,5 +1,8 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+const { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } = NodeFS;
+const { join, resolve } = NodePath;
 
 await import("../scripts/privacy.mjs");
 await import("./build.mjs");

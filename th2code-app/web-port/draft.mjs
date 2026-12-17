@@ -1,4 +1,6 @@
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
+
+const { fileURLToPath } = NodeURL;
 
 const session = JSON.stringify(fileURLToPath(new URL("./session.ts", import.meta.url)));
 

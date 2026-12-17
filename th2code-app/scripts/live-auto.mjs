@@ -11,7 +11,7 @@ import {
 // Live auto-pool proof on macOS. Operator-run only; sends real inference requests.
 //   GEMINI_API_KEY=... [TH2_BINARY=<packaged exe>] [TH2_PROOF=<dir>] \
 //     node scripts/live-auto.mjs [--pool=antigravity|codex|mixed]
-// Without TH2_BINARY the staged desktop is launched with the local Electron (run `npm run build` first).
+// Without TH2_BINARY the staged desktop is launched with the local Electron (run `npm run build:desktop` first).
 // Proof never contains the key, response text, home paths or CLI output.
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

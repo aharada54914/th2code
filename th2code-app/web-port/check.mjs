@@ -1,5 +1,11 @@
-import assert from "node:assert/strict";
-import {
+import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { _electron as electron } from "playwright";
+
+const assert = NodeAssert.default;
+const {
   accessSync,
   constants,
   cpSync,
@@ -10,10 +16,9 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { _electron as electron } from "playwright";
+} = NodeFS;
+const { tmpdir } = NodeOS;
+const { dirname, join, resolve } = NodePath;
 
 const select = '[data-slot="select-trigger"]';
 const toggle = '[role="switch"]';

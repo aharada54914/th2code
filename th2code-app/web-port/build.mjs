@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, extname, join, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import { build } from "esbuild";
 import { actionSource } from "./actions.mjs";
 import { archiveSource } from "./archive.mjs";
@@ -23,6 +23,11 @@ import { teamSource } from "./team.mjs";
 import { transportSource } from "./transport.mjs";
 import { voiceSource } from "./voice.mjs";
 import { wasmSource } from "./wasm.mjs";
+
+const { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } = NodeFS;
+const { createRequire } = NodeModule;
+const { dirname, extname, join, resolve, sep } = NodePath;
+const { pathToFileURL } = NodeURL;
 
 const port = import.meta.dirname;
 const app = dirname(port);

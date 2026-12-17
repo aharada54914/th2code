@@ -1,4 +1,6 @@
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
+
+const { fileURLToPath } = NodeURL;
 
 const adapter = fileURLToPath(new URL("./models.ts", import.meta.url));
 

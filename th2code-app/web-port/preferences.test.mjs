@@ -1,13 +1,20 @@
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
-import test from "node:test";
-import { fileURLToPath } from "node:url";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
+import * as NodeTest from "node:test";
+import * as NodeURL from "node:url";
 import { buildSync, transformSync } from "esbuild";
 import { diagnosticsSource } from "./diagnostics.mjs";
 import { preferencesSource } from "./preferences.mjs";
 import { settingsSource } from "./settings.mjs";
+
+const assert = NodeAssert.default;
+const { readFileSync } = NodeFS;
+const { createRequire } = NodeModule;
+const { dirname, resolve } = NodePath;
+const test = NodeTest.default;
+const { fileURLToPath } = NodeURL;
 
 const port = dirname(fileURLToPath(import.meta.url));
 const web = resolve(port, "../../apps/web");

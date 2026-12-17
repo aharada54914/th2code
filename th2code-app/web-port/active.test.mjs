@@ -1,6 +1,9 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import * as NodeAssert from "node:assert/strict";
+import * as NodeTest from "node:test";
 import { isActive, sendLocal } from "./commands.ts";
+
+const assert = NodeAssert.default;
+const test = NodeTest.default;
 
 test("active session states exclude terminal and unknown statuses", () => {
   for (const status of ["running", "waiting_children", "cancelling", "waiting_approval", "queued"])
