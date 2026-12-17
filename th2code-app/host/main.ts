@@ -1,0 +1,487 @@
+import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+	Engine,
+	isolateKey,
+	assertRoute,
+	secondaryKeyAvailable,
+	context,
+	command,
+	cleanup,
+	providers,
+} from "./engine.ts";
+import { Voice } from "./voice.ts";
+import { Desktop } from "./desktop.ts";
+import { triage, loadMedia } from "./triage.ts";
+import { guardExternal, hostKey } from "./engine.ts";
+import { Store } from "./store.ts";
+import { Forge, forgeExecutable, needsNode } from "./forge.ts";
+import { AgySignInRequiredError } from "../adapters/agy.ts";
+import { registry } from "./providers.ts";
+import type { State, Connection } from "../contract.ts";
+declare const TEST_PROJECT: string;
+function probeError(err: unknown) {
+	try {
+		const message = String(err);
+		guardExternal(message);
+		return message.slice(0, 220);
+	} catch {
+		return "接続失敗・設定を確認";
+	}
+}
+const agyRunnable = process.platform === "darwin";
+const agyRequirement = "Antigravity の実行は macOS のみ対応しています。";
+// Some AppImage launchers inject this switch when user namespaces fail.
+if (app.commandLine.hasSwitch("no-sandbox")) {
+	console.error(
+		"TH2_SANDBOX_REQUIRED: サンドボックスが無効なため起動を中止しました",
+	);
+	process.exit(78);
+}
+isolateKey();
+app.commandLine.appendSwitch("disable-background-networking");
+app.commandLine.appendSwitch("disable-component-update");
+app.commandLine.appendSwitch("disable-sync");
+app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
+app.enableSandbox();
+// Chromium may schedule dictionary downloads before a window exists.
+app.on("session-created", (ses) => {
+	ses.setSpellCheckerDictionaryDownloadURL(
+		pathToFileURL(join(__dirname, "offline-dictionaries")).href + "/",
+	);
+	ses.setSpellCheckerLanguages([]);
+	ses.setSpellCheckerEnabled(false);
+});
+if (!app.requestSingleInstanceLock()) app.quit();
+else
+	app.whenReady().then(async () => {
+		const file = join(__dirname, "index.html"),
+			url = pathToFileURL(file).href;
+		const ses = session.defaultSession;
+		const voice = new Voice();
+		ses.setPermissionCheckHandler(() => false);
+		ses.webRequest.onBeforeRequest((req, done) => {
+			const allowed = ["index.html", "ui.js", "ui.css"].some(
+				(f) => req.url === pathToFileURL(join(__dirname, f)).href,
+			);
+			if (!allowed) console.error("DENIED_NETWORK", req.resourceType);
+			done({ cancel: !allowed });
+		});
+		const win = new BrowserWindow({
+			width: 1370,
+			height: 880,
+			minWidth: 760,
+			minHeight: 560,
+			title: "th2code",
+			webPreferences: {
+				spellcheck: false,
+				preload: join(__dirname, "preload.cjs"),
+				sandbox: true,
+				nodeIntegration: false,
+				contextIsolation: true,
+				webSecurity: true,
+				webviewTag: false,
+			},
+		});
+		ses.setPermissionRequestHandler((sender, permission, allow, details) => {
+			allow(
+				permission === "media" &&
+				sender === win.webContents &&
+				sender.mainFrame.url === url &&
+				details.isMainFrame &&
+				details.requestingUrl === url &&
+				"mediaTypes" in details &&
+				details.mediaTypes?.length === 1 &&
+				details.mediaTypes[0] === "audio" &&
+				voice.allowAudio(),
+			);
+		});
+		win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+		win.webContents.on("will-navigate", (e) => e.preventDefault());
+		const db = new Store(join(app.getPath("userData"), "sessions.db"));
+		const engine = new Engine(db, registry, 60000);
+		let project = TEST_PROJECT || db.sessions()[0]?.project || "",
+			forge = "無効",
+			forgePath = "",
+			forgeNode = "",
+			epoch = 0;
+		const harness = new Forge();
+		const desktop = new Desktop();
+		let decision = "",
+			judging: AbortController | undefined;
+		const models: State["models"] = {
+			codex: [],
+			"claude-code": [],
+			"gemini-api": [],
+			antigravity: [],
+		};
+		const health: State["health"] = {
+			codex: "未確認",
+			"claude-code": "未確認",
+			"gemini-api": "未確認",
+			antigravity: "未確認",
+		};
+		const efforts: NonNullable<State["efforts"]> = {};
+		const supportedEfforts = (t: { connectionId: string; modelId: string }) =>
+			efforts[t.connectionId as Connection]?.[t.modelId] ?? [];
+		if (secondaryKeyAvailable()) {
+			models["gemini-secondary"] = [];
+			health["gemini-secondary"] = "未確認";
+		}
+		const probes = new Map<Connection, AbortController>();
+		const state = (): State => ({
+			sessions: db
+				.sessions()
+				.map((s) =>
+					engine.active.has(s.id) &&
+					["succeeded", "failed", "cancelled", "interrupted"].includes(s.status)
+						? { ...s, status: "running" }
+						: s,
+				),
+			events: db.events(),
+			retries: [...engine.retries.values()].map((p) => p.card),
+			asks: [...engine.pending.values()].map((p) => p.card),
+			models,
+			efforts,
+			health,
+			agyRunnable,
+			project,
+			forge,
+			decision,
+			desktopOptIn: desktop.optIn,
+			desktop: desktop.status,
+			desktopReport: desktop.report,
+			desktopActions: desktop.actions,
+		});
+		const pick = async (folder: boolean, title?: string) =>
+			(
+				await dialog.showOpenDialog(win, {
+					title,
+					properties: [folder ? "openDirectory" : "openFile"],
+				})
+			).filePaths[0];
+		ipcMain.handle("th2", async (e, raw, action, wav) => {
+			if (
+				e.sender !== win.webContents ||
+				e.senderFrame !== win.webContents.mainFrame ||
+				e.senderFrame?.url !== url
+			)
+				throw Error("送信元拒否");
+			if (raw === null) {
+				if (action === "startVoice") return voice.start();
+				if (action === "cancelVoice") return voice.stop();
+				if (action === "transcribe") return voice.finish(wav);
+			}
+			const cmd = command.parse(raw);
+			switch (cmd.type) {
+				case "setDesktopOptIn":
+					desktop.setOptIn(cmd.source, cmd.enabled);
+					break;
+				case "observeDesktop":
+				case "desktop": {
+					if (cmd.type === "observeDesktop") {
+						await desktop.selectEnabled(cmd.source, () => pick(false));
+					} else {
+						guardExternal(cmd.task);
+						await desktop.selectEnabled("localdive", () => pick(false), cmd, async (path) => {
+							const result = await dialog.showMessageBox(win, {
+								type: "warning",
+								message: "実際に PC を操作します",
+								detail: cmd.task + "\n" + path,
+								buttons: ["キャンセル", "操作を開始"],
+								defaultId: 0,
+								cancelId: 0,
+							});
+							return result.response === 1;
+						});
+					}
+					break;
+				}
+				case "stopDesktop":
+					desktop.stop();
+					break;
+				case "stopDecision":
+					judging?.abort();
+					break;
+				case "project": {
+					judging?.abort();
+					decision = "";
+					const path = await pick(true);
+					if (path) {
+						epoch++;
+						harness.disconnect();
+						project = path;
+						forgePath = forgeNode = "";
+						forge = "無効";
+					}
+					break;
+				}
+				case "forge": {
+					const token = ++epoch;
+					harness.disconnect();
+					forge = "無効";
+					if (!cmd.enabled) forgePath = forgeNode = "";
+					if (cmd.enabled && project) {
+						try {
+							const path = forgePath || (await pick(false, "信頼する Forge CLI または bin/forge.mjs を選択"));
+							if (!path || token !== epoch) break;
+							const cli = forgeExecutable(path);
+							const node = needsNode(cli)
+								? forgeNode || (await pick(false, "信頼する外部 Node.js（node / node.exe）を選択"))
+								: "";
+							if (token !== epoch || (needsNode(cli) && !node)) break;
+							forgePath = cli;
+							forgeNode = node;
+							forge = "取得中";
+							const out = await harness.read(project, cli, node);
+							if (token === epoch) forge = out;
+						} catch (e) {
+							if (token === epoch) forge = "取得失敗 " + String(e);
+						}
+					}
+					break;
+				}
+				case "disconnect":
+				case "probe": {
+					judging?.abort();
+					const p = cmd.provider;
+					const id = cmd.connectionId ?? p;
+					assertRoute(p, id);
+					probes.get(id)?.abort();
+					models[id] = [];
+					delete efforts[id];
+					health[id] = "未接続";
+					if (cmd.type === "disconnect") {
+						for (const s of db.sessions())
+							if (s.members.some((m) => m.target.connectionId === id))
+								engine.stop(s.id);
+						break;
+					}
+					health[id] = "取得中";
+					const controller = new AbortController();
+					probes.set(id, controller);
+					const c = context(
+						p,
+						AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+						id,
+					);
+					const reported = new Map<string, string[]>();
+					c.reportEfforts = (model, list) => {
+						if (typeof model === "string" && Array.isArray(list))
+							reported.set(
+								model,
+								[...new Set(list)].filter(
+									(e) => typeof e === "string" && /^[a-z]{1,16}$/.test(e),
+								),
+							);
+					};
+					try {
+						const list = await registry[p].models(c);
+						c.signal.throwIfAborted();
+						guardExternal(...list);
+						const candidates = list.filter(
+							(id) =>
+								typeof id === "string" && id.length > 0 && id.length < 180,
+						);
+						const table: Record<string, string[]> = {};
+						for (const m of candidates) {
+							const e = reported.get(m);
+							if (e?.length) {
+								guardExternal(...e);
+								table[m] = e;
+							}
+						}
+						models[id] = candidates;
+						efforts[id] = table;
+						health[id] = models[id].length
+							? p === "antigravity"
+								? agyRunnable
+									? "ACP 接続済み・公式 CLI の権限で実行"
+									: "ACP 接続済み・候補のみ。" + agyRequirement
+								: "候補取得済み・利用権未確認"
+							: "候補なし";
+					} catch (err) {
+						if (!controller.signal.aborted)
+							health[id] =
+								p === "gemini-api"
+									? id === "gemini-secondary"
+										? "第2接続のキーまたは接続を確認"
+										: "GEMINI_API_KEY または接続を確認"
+									: p === "antigravity"
+										? err instanceof AgySignInRequiredError
+											? err.message
+											: "ACP 接続失敗・agy の導入とログインを確認"
+										: probeError(err);
+					} finally {
+						cleanup(c);
+					}
+					break;
+				}
+				case "retry":
+					engine.decideRetry(cmd.id, cmd.retry);
+					break;
+				case "reply":
+					engine.reply(cmd.id, cmd.option);
+					break;
+				case "stop":
+					engine.stop(cmd.sessionId, cmd.agent);
+					break;
+				case "follow":
+				case "start": {
+					if (engine.active.size || judging) throw Error("実行中です");
+					const old =
+						cmd.type === "follow"
+							? db.sessions().find((s) => s.id === cmd.sessionId)
+							: null;
+					const team =
+						cmd.type === "start"
+							? cmd.members
+							: [{ ...old?.members[cmd.agent], role: "lead" as const }];
+					if (cmd.type === "follow" && old?.project !== project)
+						throw Error("プロジェクトが違います");
+					if (!TEST_PROJECT && !agyRunnable && team.some(m => m.target?.provider === "antigravity"))
+						throw Error(agyRequirement);
+					for (const m of team)
+						if (
+							!m.target ||
+							!models[m.target.connectionId as Connection]?.includes(
+								m.target.modelId,
+							)
+						)
+							throw Error("接続を確認しモデルを選択してください");
+							else if (
+								m.target.effort &&
+								!supportedEfforts(m.target).includes(m.target.effort)
+							)
+								throw Error("指定 effort はこのモデルで公式に提示されていません");
+					if (!project && team.some((m) => m.paths?.length))
+						throw Error("プロジェクトを選択してください");
+					const task = cmd.type === "start" ? cmd.task : cmd.text;
+					let extra: Awaited<ReturnType<typeof triage>> | undefined;
+					if (cmd.type === "start" && cmd.decision) {
+						const opts = cmd.decision;
+						const lead = cmd.members[0];
+						const light = opts.light;
+						const key = hostKey();
+						if (!key) throw Error("Decision 2 には GEMINI_API_KEY が必要です");
+						if (light) {
+							assertRoute(light.provider, light.connectionId);
+							if (
+								(!agyRunnable && light.provider === "antigravity") ||
+								!models[light.connectionId as Connection]?.includes(
+									light.modelId,
+								)
+							)
+								throw Error("軽量モデルが利用できません");
+						}
+						if (
+							opts.media &&
+							(lead.target.connectionId !== "gemini-api" ||
+								(light && light.connectionId !== "gemini-api"))
+						)
+							throw Error("添付は Gemini 第1接続の親のみ対応しています");
+						guardExternal(task, ...opts.documents);
+						const controller = new AbortController();
+						judging = controller;
+						decision = "判定中";
+						try {
+							const signal = AbortSignal.any([
+								controller.signal,
+								AbortSignal.timeout(120000),
+							]);
+							const paths = opts.media
+								? (
+										await dialog.showOpenDialog(win, {
+											title: "Googleに送る添付を選択（合計8 MiBまで）",
+											properties: ["openFile", "multiSelections"],
+											filters: [
+												{
+													name: "画像・音声・動画・PDF",
+													extensions: [
+														"jpg",
+														"jpeg",
+														"png",
+														"webp",
+														"mp3",
+														"wav",
+														"mp4",
+														"webm",
+														"pdf",
+													],
+												},
+											],
+										})
+									).filePaths
+								: [];
+							signal.throwIfAborted();
+							if (opts.media && !paths.length)
+								throw Error("添付選択を取り消しました");
+							const files = opts.media ? await loadMedia(paths) : [];
+							guardExternal(...files.map((f) => Buffer.from(f.data, "base64")));
+							extra = await triage(
+								key,
+								task,
+								lead,
+								opts,
+								files,
+								signal,
+								undefined,
+								supportedEfforts,
+							);
+							signal.throwIfAborted();
+							lead.target = extra.target;
+							decision = extra.summary;
+						} catch (e) {
+							decision = "判定中止・本実行なし";
+							if (controller.signal.aborted) throw Error("判定を停止しました");
+							if (e instanceof Error && "code" in e)
+								throw Error("添付読込または判定に失敗しました");
+							throw e;
+						} finally {
+							judging = undefined;
+						}
+					} else decision = "";
+					const before = engine.active.size;
+					const result =
+						cmd.type === "follow"
+							? engine.follow(
+									project,
+									cmd.sessionId,
+									cmd.agent,
+									cmd.text,
+									cmd.budget,
+								)
+							: engine.execute(
+									project,
+									task,
+									team as import("../contract.ts").Member[],
+									cmd.budget,
+									extra,
+								);
+					if (engine.active.size === before) await result;
+					else result.catch(() => console.error("run interrupted"));
+					break;
+				}
+			}
+			return state();
+		});
+		let waitingForDesktop = false;
+		app.on("before-quit", (event) => {
+			voice.stop();
+			judging?.abort();
+			const closing = desktop.shutdown();
+			if (closing) {
+				event.preventDefault();
+				if (!waitingForDesktop) {
+					waitingForDesktop = true;
+					void closing.then(() => app.quit());
+				}
+			}
+			for (const id of engine.active.keys()) engine.stop(id);
+			for (const a of probes.values()) a.abort();
+			harness.disconnect();
+		});
+		win.on("closed", () => app.quit());
+		await win.loadFile(file);
+	});

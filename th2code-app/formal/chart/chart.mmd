@@ -1,0 +1,115 @@
+stateDiagram-v2
+  s0: phase="new" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=1
+  s1: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=1
+  s2: phase="new" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=1
+  s3: phase="running" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=1
+  s4: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=1
+  s5: phase="complete" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=TRUE crashed=FALSE result=1 gen=1
+  s6: phase="failed" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=1
+  s7: phase="interrupted" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=0 gen=1
+  s8: phase="running" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=1
+  s9: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=1 gen=1
+  s10: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=0 gen=1
+  s11: phase="complete" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=FALSE crashed=TRUE result=1 gen=1
+  s12: phase="failed" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=1
+  s13: phase="running" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=2
+  s14: phase="sending" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=TRUE crashed=FALSE result=1 gen=1
+  s15: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=1 gen=1
+  s16: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=2
+  s17: phase="complete" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=TRUE crashed=FALSE result=2 gen=2
+  s18: phase="delivered" stopped=FALSE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=FALSE result=1 gen=1
+  s19: phase="failed" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=0 gen=2
+  s20: phase="interrupted" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=1 gen=1
+  s21: phase="running" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=2
+  s22: phase="sending" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=FALSE crashed=TRUE result=1 gen=1
+  s23: phase="applied" stopped=FALSE writes=1 deliveries=1 reserved=FALSE online=TRUE crashed=FALSE result=1 gen=1
+  s24: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=2
+  s25: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=FALSE result=2 gen=2
+  s26: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=1 gen=1
+  s27: phase="cancelled" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=FALSE result=1 gen=1
+  s28: phase="complete" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=FALSE crashed=TRUE result=2 gen=2
+  s29: phase="delivered" stopped=FALSE writes=0 deliveries=1 reserved=FALSE online=FALSE crashed=TRUE result=1 gen=1
+  s30: phase="failed" stopped=FALSE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=0 gen=2
+  s31: phase="interrupted" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=0 gen=2
+  s32: phase="sending" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=TRUE crashed=FALSE result=2 gen=2
+  s33: phase="applied" stopped=FALSE writes=1 deliveries=1 reserved=FALSE online=FALSE crashed=TRUE result=1 gen=1
+  s34: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=FALSE crashed=TRUE result=2 gen=2
+  s35: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=0 gen=2
+  s36: phase="cancelled" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=FALSE crashed=TRUE result=1 gen=1
+  s37: phase="delivered" stopped=FALSE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=FALSE result=2 gen=2
+  s38: phase="interrupted" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=2 gen=2
+  s39: phase="interrupted" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=TRUE result=1 gen=1
+  s40: phase="sending" stopped=FALSE writes=0 deliveries=0 reserved=TRUE online=FALSE crashed=TRUE result=2 gen=2
+  s41: phase="applied" stopped=FALSE writes=1 deliveries=1 reserved=FALSE online=TRUE crashed=FALSE result=2 gen=2
+  s42: phase="applied" stopped=FALSE writes=1 deliveries=1 reserved=FALSE online=TRUE crashed=TRUE result=1 gen=1
+  s43: phase="cancelled" stopped=TRUE writes=0 deliveries=0 reserved=FALSE online=TRUE crashed=TRUE result=2 gen=2
+  s44: phase="cancelled" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=FALSE result=2 gen=2
+  s45: phase="cancelled" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=TRUE result=1 gen=1
+  s46: phase="delivered" stopped=FALSE writes=0 deliveries=1 reserved=FALSE online=FALSE crashed=TRUE result=2 gen=2
+  s47: phase="applied" stopped=FALSE writes=1 deliveries=1 reserved=FALSE online=FALSE crashed=TRUE result=2 gen=2
+  s48: phase="cancelled" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=FALSE crashed=TRUE result=2 gen=2
+  s49: phase="interrupted" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=TRUE result=2 gen=2
+  s50: phase="applied" stopped=FALSE writes=1 deliveries=1 reserved=FALSE online=TRUE crashed=TRUE result=2 gen=2
+  s51: phase="cancelled" stopped=TRUE writes=0 deliveries=1 reserved=FALSE online=TRUE crashed=TRUE result=2 gen=2
+  [*] --> s0
+  s0 --> s1: Stop
+  s0 --> s2: Crash
+  s0 --> s3: Start
+  s1 --> s4: Crash
+  s2 --> s7: Recover
+  s3 --> s1: Stop
+  s3 --> s5: Next
+  s3 --> s6: Fail
+  s3 --> s8: Crash
+  s4 --> s10: Recover
+  s5 --> s9: Stop
+  s5 --> s11: Crash
+  s5 --> s14: BeginDelivery
+  s6 --> s1: Stop
+  s6 --> s12: Crash
+  s6 --> s13: ManualRetry
+  s8 --> s7: Recover
+  s9 --> s15: Crash
+  s11 --> s20: Recover
+  s12 --> s7: Recover
+  s13 --> s16: Stop
+  s13 --> s17: Next
+  s13 --> s19: Fail
+  s13 --> s21: Crash
+  s14 --> s9: Stop
+  s14 --> s18: Deliver
+  s14 --> s22: Crash
+  s15 --> s26: Recover
+  s16 --> s24: Crash
+  s17 --> s25: Stop
+  s17 --> s28: Crash
+  s17 --> s32: BeginDelivery
+  s18 --> s23: Apply
+  s18 --> s27: Stop
+  s18 --> s29: Crash
+  s19 --> s16: Stop
+  s19 --> s30: Crash
+  s21 --> s31: Recover
+  s22 --> s20: Recover
+  s23 --> s33: Crash
+  s24 --> s35: Recover
+  s25 --> s34: Crash
+  s27 --> s36: Crash
+  s28 --> s38: Recover
+  s29 --> s39: Recover
+  s30 --> s31: Recover
+  s32 --> s25: Stop
+  s32 --> s37: Deliver
+  s32 --> s40: Crash
+  s33 --> s42: Recover
+  s34 --> s43: Recover
+  s36 --> s45: Recover
+  s37 --> s41: Apply
+  s37 --> s44: Stop
+  s37 --> s46: Crash
+  s40 --> s38: Recover
+  s41 --> s47: Crash
+  s44 --> s48: Crash
+  s46 --> s49: Recover
+  s47 --> s50: Recover
+  s48 --> s51: Recover

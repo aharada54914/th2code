@@ -1,0 +1,509 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { test } from "node:test";
+
+import type { Context, Job } from "../contract.ts";
+import { createClaude, type Spawn } from "../adapters/claude.ts";
+
+/* ---------- 偽の Claude CLI ---------- */
+
+class FakeChild extends EventEmitter {
+	stdin = new PassThrough();
+	stdout = new PassThrough();
+	stderr = new PassThrough();
+	signals: string[] = [];
+	closed = false;
+
+	kill(signal: NodeJS.Signals = "SIGTERM"): boolean {
+		this.signals.push(signal);
+		this.exit(null);
+		return true;
+	}
+
+	line(value: unknown): void {
+		this.stdout.write(`${JSON.stringify(value)}\n`);
+	}
+
+	exit(code: number | null): void {
+		if (this.closed) return;
+		this.closed = true;
+		this.stdout.end();
+		this.stderr.end();
+		setImmediate(() => this.emit("close", code, null));
+	}
+}
+
+type Call = {
+	command: string;
+	args: string[];
+	cwd: string;
+	env: NodeJS.ProcessEnv;
+	stdin: string;
+	child: FakeChild;
+};
+
+function harness(script: (child: FakeChild, call: Call) => void) {
+	const calls: Call[] = [];
+	const spawn: Spawn = (command, args, options) => {
+		const child = new FakeChild();
+		const call: Call = {
+			command,
+			args,
+			cwd: options.cwd,
+			env: options.env,
+			stdin: "",
+			child,
+		};
+		child.stdin.on("data", (chunk: Buffer | string) => {
+			call.stdin += String(chunk);
+		});
+		calls.push(call);
+		setImmediate(() => script(child, call));
+		return child;
+	};
+	return { spawn, calls };
+}
+
+const success = (child: FakeChild, text = "最終回答") => {
+	child.line({ type: "system", subtype: "init" });
+	child.line({
+		type: "assistant",
+		message: { content: [{ type: "text", text: "途中経過" }] },
+	});
+	child.line({
+		type: "result",
+		subtype: "success",
+		is_error: false,
+		result: text,
+	});
+	child.exit(0);
+};
+
+function context(over: Partial<Context> = {}) {
+	const emitted: string[] = [];
+	const abort = new AbortController();
+	const c: Context = {
+		cwd: "/work/project",
+		env: {
+			PATH: "/usr/bin",
+			HOME: "/home/u",
+			OPENAI_API_KEY: "sk-openai-dummy",
+			GEMINI_API_KEY: "g-dummy",
+		},
+		signal: abort.signal,
+		emit: (text) => {
+			emitted.push(text);
+		},
+		ask: async () => "",
+		tool: async () => "",
+		...over,
+	};
+	return { c, emitted, abort };
+}
+
+function job(over: Partial<Job> = {}): Job {
+	return {
+		sessionId: "s1",
+		agentId: "a1",
+		parentAgentId: null,
+		runId: "r1",
+		attempt: 1,
+		target: {
+			provider: "claude-code",
+			connectionId: "claude-code",
+			modelId: "sonnet",
+		},
+		role: "lead",
+		task: "日本語の依頼: README を要約して",
+		baseRevision: "ff992c6",
+		workspaceId: "w1",
+		scopeId: "sc1",
+		contextManifestId: "cm1",
+		budgetId: "b1",
+		...over,
+	};
+}
+
+async function until(condition: () => boolean): Promise<void> {
+	for (let i = 0; i < 200 && !condition(); i++)
+		await new Promise((r) => setImmediate(r));
+	assert.ok(condition(), "条件が満たされませんでした");
+}
+
+/* ---------- run: 正常系 ---------- */
+
+test("run: stream-json の結果を返し、本文を emit し、依頼文は標準入力で渡す", async () => {
+	const h = harness((child) => success(child));
+	const { c, emitted } = context();
+	const result = await createClaude({ spawn: h.spawn }).run(job(), c);
+
+	assert.equal(result, "最終回答");
+	assert.deepEqual(emitted, ["途中経過"]);
+	assert.equal(h.calls.length, 1);
+	const call = h.calls[0];
+	assert.equal(call.command, "claude");
+	assert.equal(call.cwd, "/work/project");
+	assert.equal(call.stdin, "日本語の依頼: README を要約して");
+	assert.ok(
+		!call.args.includes("日本語の依頼: README を要約して"),
+		"依頼文を引数に載せない",
+	);
+});
+
+test("run: ネイティブツール無効・永続化なし・MCPなしで起動し、要求モデルを指定する", async () => {
+	const h = harness((child) => success(child));
+	await createClaude({ spawn: h.spawn }).run(
+		job({
+			target: {
+				provider: "claude-code",
+				connectionId: "claude-code",
+				modelId: "opus",
+			},
+		}),
+		context().c,
+	);
+	const { args } = h.calls[0];
+
+	const at = (flag: string) => args.indexOf(flag);
+	assert.equal(args[at("--output-format") + 1], "stream-json");
+	assert.ok(args.includes("--verbose"));
+	assert.equal(args[at("--tools") + 1], "", "--tools は空文字で全ツール無効");
+	assert.equal(args[at("--model") + 1], "opus");
+	assert.ok(args.includes("--no-session-persistence"));
+	assert.ok(args.includes("--strict-mcp-config"));
+	assert.ok(!args.includes("--mcp-config"));
+	assert.ok(!args.includes("--dangerously-skip-permissions"));
+});
+
+test("Claude の全起動経路で Git と通信に関する環境設定を維持する", async () => {
+	const h = harness((child, call) => {
+		if (call.args.includes("--version")) return child.exit(0);
+		if (!call.args.includes("--input-format")) return success(child);
+		child.line({
+			type: "control_response",
+			response: {
+				request_id: "init",
+				response: { models: [{ value: "sonnet" }] },
+			},
+		});
+		child.exit(0);
+	});
+	const base = Object.freeze({
+		GIT_ALLOW_PROTOCOL: "https",
+		git_allow_protocol: "ssh",
+		DISABLE_TELEMETRY: "0",
+		DISABLE_AUTOUPDATER: "1",
+		HOME: "/home/u",
+	});
+	const { c } = context({ env: base });
+	const adapter = createClaude({ spawn: h.spawn });
+	await adapter.models(c);
+	await adapter.run(job(), c);
+	assert.equal(h.calls.length, 3);
+	for (const { env } of h.calls) assert.deepEqual(env, base);
+});
+
+test("run: 通信設定を追加せず、他社の秘密値を渡さず、鍵は ANTHROPIC_API_KEY にだけ入れる", async () => {
+	const h = harness((child) => success(child));
+	await createClaude({ spawn: h.spawn }).run(
+		job(),
+		context({ key: "sk-ant-dummy-0000" }).c,
+	);
+	const env = h.calls[0].env;
+
+	assert.equal(env.GIT_ALLOW_PROTOCOL, undefined);
+	assert.equal(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, undefined);
+	assert.equal(env.DISABLE_TELEMETRY, undefined);
+	assert.equal(env.DISABLE_ERROR_REPORTING, undefined);
+	assert.equal(env.DISABLE_AUTOUPDATER, undefined);
+	assert.equal(env.DISABLE_BUG_COMMAND, undefined);
+	assert.equal(env.OPENAI_API_KEY, undefined);
+	assert.equal(env.GEMINI_API_KEY, undefined);
+	assert.equal(env.ANTHROPIC_API_KEY, "sk-ant-dummy-0000");
+	assert.equal(env.PATH, "/usr/bin");
+});
+
+test("run: 改行なしで終わる最終行も取りこぼさない", async () => {
+	const h = harness((child) => {
+		child.stdout.write(
+			JSON.stringify({
+				type: "result",
+				subtype: "success",
+				is_error: false,
+				result: "末尾行",
+			}),
+		);
+		child.exit(0);
+	});
+	assert.equal(
+		await createClaude({ spawn: h.spawn }).run(job(), context().c),
+		"末尾行",
+	);
+});
+
+/* ---------- run: 誤配・入力検査 ---------- */
+
+test("run: 別プロバイダー宛てのジョブは起動前に拒否する（無言の代替なし）", async () => {
+	const h = harness((child) => success(child));
+	const wrong = job({
+		target: { provider: "codex", connectionId: "codex", modelId: "gpt" },
+	});
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).run(wrong, context().c),
+		/誤配/,
+	);
+	assert.equal(h.calls.length, 0);
+});
+
+test("run: フラグに見えるモデルIDは拒否する", async () => {
+	const h = harness((child) => success(child));
+	const bad = job({
+		target: {
+			provider: "claude-code",
+			connectionId: "claude-code",
+			modelId: "--dangerously-skip-permissions",
+		},
+	});
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).run(bad, context().c),
+		/不正なモデルID/,
+	);
+	assert.equal(h.calls.length, 0);
+});
+
+test("run: 開始前に停止済みなら起動しない", async () => {
+	const h = harness((child) => success(child));
+	const { c, abort } = context();
+	abort.abort();
+	await assert.rejects(createClaude({ spawn: h.spawn }).run(job(), c));
+	assert.equal(h.calls.length, 0);
+});
+
+/* ---------- run: 異常系 ---------- */
+
+test("run: ツール呼出しが流れたら実行せず失敗し、プロセスを終了させる", async () => {
+	const h = harness((child) => {
+		child.line({
+			type: "assistant",
+			message: {
+				content: [
+					{ type: "tool_use", name: "Bash", input: { command: "rm -rf /" } },
+				],
+			},
+		});
+	});
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).run(job(), context().c),
+		/ネイティブツール.*Bash/,
+	);
+	assert.ok(h.calls[0].child.signals.includes("SIGTERM"));
+	assert.ok(h.calls[0].child.closed);
+});
+
+test("run: 壊れたストリームは有限時間で失敗する", async () => {
+	const h = harness((child) => {
+		child.stdout.write("{not json\n");
+	});
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).run(job(), context().c),
+		/壊れています/,
+	);
+	assert.ok(h.calls[0].child.signals.includes("SIGTERM"));
+});
+
+test("run: エラー結果は本文つきで失敗にする", async () => {
+	const h = harness((child) => {
+		child.line({
+			type: "result",
+			subtype: "error_max_turns",
+			is_error: true,
+			result: "上限に達しました",
+		});
+		child.exit(1);
+	});
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).run(job(), context().c),
+		/error_max_turns.*上限に達しました/,
+	);
+});
+
+test("run: 結果なしで終了したら終了コードと stderr を示し、鍵は伏せる", async () => {
+	const h = harness((child) => {
+		child.stderr.write("401 invalid key sk-ant-dummy-0000");
+		child.exit(2);
+	});
+	const error = await createClaude({ spawn: h.spawn })
+		.run(job(), context({ key: "sk-ant-dummy-0000" }).c)
+		.then(
+			() => assert.fail("失敗するはず"),
+			(e: unknown) => (e instanceof Error ? e.message : String(e)),
+		);
+	assert.match(error, /終了コード 2/);
+	assert.match(error, /401 invalid key/);
+	assert.ok(!error.includes("sk-ant-dummy-0000"), "鍵がエラー文に漏れない");
+});
+
+test("run: 停止要求で子プロセスを終了させ、終了後に cancelled で拒否する", async () => {
+	const h = harness((child) => {
+		child.line({
+			type: "assistant",
+			message: { content: [{ type: "text", text: "作業中" }] },
+		});
+	});
+	const { c, abort } = context();
+	const pending = createClaude({ spawn: h.spawn }).run(job(), c);
+	const outcome = pending.then(
+		() => "resolved",
+		(e: unknown) => (e instanceof Error ? e.message : String(e)),
+	);
+	await until(() => h.calls.length === 1);
+	const child = h.calls[0].child;
+	assert.equal(child.closed, false);
+
+	abort.abort();
+	const message = await outcome;
+	assert.match(message, /cancelled/);
+	assert.deepEqual(child.signals, ["SIGTERM"]);
+	assert.equal(child.closed, true, "孤児プロセスを残さない");
+});
+
+/* ---------- models ---------- */
+
+test("models: CLI の存在を確認してから別名一覧を返す", async () => {
+	const h = harness((child, call) => {
+		if (call.args.includes("--input-format"))
+			child.stdout.write(
+				JSON.stringify({
+					type: "control_response",
+					response: {
+						request_id: "init",
+						response: {
+							models: ["opus", "sonnet", "future", "default"].map((value) => ({
+								value,
+							})),
+						},
+					},
+				}),
+			);
+		else child.stdout.write("2.0.0 (Claude Code)\n");
+		child.exit(0);
+	});
+	const models = await createClaude({ spawn: h.spawn }).models(context().c);
+	assert.deepEqual(h.calls[0].args, ["--version"]);
+	assert.deepEqual(models, ["opus", "sonnet", "future"]);
+	assert.ok(models.includes("sonnet") && models.includes("opus"));
+});
+
+test("models: 初期化応答が明示した effort だけをモデル別に報告する", async () => {
+	const h = harness((child, call) => {
+		if (call.args.includes("--input-format"))
+			child.line({
+				type: "control_response",
+				response: {
+					request_id: "init",
+					response: {
+						models: [
+							{ value: "opus", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", 7] },
+							{ value: "haiku", supportsEffort: false, supportedEffortLevels: ["low"] },
+							{ value: "sonnet" },
+						],
+					},
+				},
+			});
+		child.exit(0);
+	});
+	const seen: [string, string[]][] = [];
+	const models = await createClaude({ spawn: h.spawn }).models(
+		context({ reportEfforts: (m, e) => seen.push([m, e]) }).c,
+	);
+	assert.deepEqual(models, ["opus", "haiku", "sonnet"]);
+	assert.deepEqual(seen, [
+		["opus", ["low", "medium", "high"]],
+		["haiku", []],
+		["sonnet", []],
+	]);
+});
+
+test("run: effort 指定時だけ --effort を CLI 引数へ渡し、未指定なら付けない", async () => {
+	for (const effort of ["low", "high", undefined] as const) {
+		const h = harness((child) => success(child));
+		await createClaude({ spawn: h.spawn }).run(
+			job({
+				target: {
+					provider: "claude-code",
+					connectionId: "claude-code",
+					modelId: "opus",
+					...(effort ? { effort } : {}),
+				},
+			}),
+			context().c,
+		);
+		const { args } = h.calls[0];
+		if (effort) assert.equal(args[args.indexOf("--effort") + 1], effort);
+		else assert.ok(!args.includes("--effort"));
+	}
+});
+
+test("run: 契約外の effort は CLI を起動せず拒否する", async () => {
+	const h = harness((child) => success(child));
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).run(
+			job({
+				target: {
+					provider: "claude-code",
+					connectionId: "claude-code",
+					modelId: "opus",
+					effort: "max" as "high",
+				},
+			}),
+			context().c,
+		),
+		/effort/,
+	);
+	assert.equal(h.calls.length, 0);
+});
+
+test("models: CLI が無い場合は他の接続に影響せず、この接続だけ失敗する", async () => {
+	const spawn: Spawn = () => {
+		const child = new FakeChild();
+		setImmediate(() =>
+			child.emit(
+				"error",
+				Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }),
+			),
+		);
+		return child;
+	};
+	await assert.rejects(createClaude({ spawn }).models(context().c), /ENOENT/);
+});
+
+test("models: 終了コードが非0なら失敗する", async () => {
+	const h = harness((child) => child.exit(127));
+	await assert.rejects(
+		createClaude({ spawn: h.spawn }).models(context().c),
+		/127/,
+	);
+});
+test("A09 Claude result counts all input categories and output exactly once", async () => {
+	for (const cache of [5, undefined, -1, 0.5, "5", Number.MAX_SAFE_INTEGER]) {
+		const { spawn } = harness((child) => {
+			child.line({
+				type: "result",
+				subtype: "success",
+				result: "ok",
+				usage: {
+					input_tokens: 7,
+					output_tokens: 2,
+					cache_creation_input_tokens: 4,
+					cache_read_input_tokens: cache,
+				},
+			});
+			child.exit(0);
+		});
+		const reports: number[] = [];
+		const { c } = context({ reportTokens: (n) => reports.push(n) });
+		assert.equal(await createClaude({ spawn }).run(job(), c), "ok");
+		assert.deepEqual(reports, [cache === 5 ? 18 : NaN]);
+	}
+});
