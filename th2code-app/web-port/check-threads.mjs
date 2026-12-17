@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron as electron } from "playwright";
+import { Store } from "../host/store.ts";
+
+assert(process.argv.length === 3, "Usage: node web-port/check-threads.mjs <packaged executable>");
+const executablePath = realpathSync(process.argv[2]);
+accessSync(executablePath, constants.X_OK);
+const home = realpathSync(mkdtempSync(join(tmpdir(), "th2-thread-")));
+const profile = join(home, "profile");
+const project = join(home, "fixture-project");
+const id = "d5c79282-22c3-4e38-a682-ab1210139b0a";
+const original = "Offline sidebar fixture";
+const renamed = "Renamed offline fixture";
+const failures = new Set();
+
+const env = {
+  HOME: home,
+  TMPDIR: home,
+  TMP: home,
+  TEMP: home,
+  LANG: "en_US.UTF-8",
+};
+if (process.platform === "win32") {
+  env.USERPROFILE = home;
+  env.APPDATA = join(home, "AppData", "Roaming");
+  env.LOCALAPPDATA = join(home, "AppData", "Local");
+}
+for (const key of [
+  "PATH",
+  "DISPLAY",
+  "XAUTHORITY",
+  "WAYLAND_DISPLAY",
+  "SystemRoot",
+  "WINDIR",
+  "ComSpec",
+  "PATHEXT",
+]) {
+  if (process.env[key]) env[key] = process.env[key];
+}
+
+async function launch(check) {
+  const app = await electron.launch({
+    executablePath,
+    chromiumSandbox: true,
+    timeout: 18000,
+    args: [
+      "--user-data-dir=" + profile,
+      "--lang=en-US",
+      "--disable-background-networking",
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+    ],
+    env,
+  });
+  try {
+    const context = app.context();
+    context.on("weberror", (event) => failures.add(event.error().message));
+    context.on("request", (request) => {
+      if (!/^(file|data|blob):/.test(request.url()))
+        failures.add("External " + request.resourceType());
+    });
+    app.process().stderr.on("data", (chunk) => {
+      if (chunk.toString().includes("DENIED_NETWORK")) failures.add("DENIED_NETWORK");
+    });
+    const page = await app.firstWindow({ timeout: 12000 });
+    page.setDefaultTimeout(8000);
+    page.on("websocket", () => failures.add("WebSocket"));
+    assert.equal(await app.evaluate(({ app }) => app.getPath("userData")), profile);
+    await page.waitForURL("file:**", { waitUntil: "domcontentloaded" });
+    assert(page.url().startsWith("file:"));
+    const saved = await page.evaluate(async () => {
+      const state = await window.th2.send({ type: "state" });
+      return state.sessions.map(({ id, task, status }) => ({ id, task, status }));
+    });
+    assert.deepEqual(saved, [{ id, task: original, status: "succeeded" }]);
+    await check(page);
+  } finally {
+    await app.close();
+  }
+  assert.deepEqual([...failures], []);
+}
+
+async function row(page, section, title = renamed) {
+  if (section === "snoozed") {
+    const toggle = page.getByTestId("sidebar-snoozed-shelf-toggle");
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  }
+  const item = page
+    .locator('[data-thread-item][data-sidebar-section="' + section + '"]')
+    .filter({ has: page.getByText(title, { exact: true }) });
+  await item.waitFor({ state: "visible" });
+  return item.locator("[data-sidebar-row]");
+}
+
+async function menu(page, thread, label) {
+  await thread.click({ button: "right" });
+  return page.getByRole("menuitem").filter({ has: page.getByText(label, { exact: true }) });
+}
+
+try {
+  if (process.platform === "win32") {
+    mkdirSync(env.APPDATA, { recursive: true });
+    mkdirSync(env.LOCALAPPDATA, { recursive: true });
+  }
+  mkdirSync(profile);
+  mkdirSync(project);
+  const store = new Store(join(profile, "sessions.db"));
+  try {
+    store.open({
+      id,
+      project,
+      task: original,
+      status: "succeeded",
+      members: [
+        {
+          role: "lead",
+          paths: [],
+          seconds: 60,
+          target: { provider: "codex", connectionId: "codex", modelId: "offline-fixture" },
+        },
+      ],
+    });
+  } finally {
+    store.db.close();
+  }
+
+  await launch(async (page) => {
+    const thread = await row(page, "active", original);
+    await (await menu(page, thread, "Rename…")).click();
+    const input = page.locator("[data-thread-item] input:visible");
+    assert.equal(await input.inputValue(), original);
+    await input.fill(renamed);
+    await input.press("Enter");
+    await row(page, "active");
+  });
+  for (const [action, before, after] of [
+    ["Pin", "active", "pinned"],
+    ["Unpin", "pinned", "active"],
+    ["Snooze", "active", "snoozed"],
+  ]) {
+    await launch(async (page) => {
+      const thread = await row(page, before);
+      console.log("Restart verified:", renamed, before);
+      const choice = await menu(page, thread, action);
+      if (action === "Snooze") {
+        await choice.hover();
+        await page
+          .locator('[data-context-menu][data-level="1"] [role="menuitem"][aria-label]')
+          .first()
+          .click();
+      } else {
+        await choice.click();
+      }
+      await row(page, after);
+    });
+  }
+  await launch(async (page) => {
+    const thread = await row(page, "snoozed");
+    const wake = await menu(page, thread, "Wake");
+    await wake.waitFor({ state: "visible" });
+    assert(await wake.isEnabled());
+    await wake.click();
+    await row(page, "active");
+  });
+  await launch(async (page) => {
+    await row(page, "active");
+    console.log("Restart verified:", renamed, "active after Wake");
+  });
+  console.log("PASS rename, pin, unpin, snooze and wake survived separate Electron restarts");
+} finally {
+  rmSync(home, { recursive: true, force: true });
+}

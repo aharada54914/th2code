@@ -1,87 +1,97 @@
 {
-	"name": "th2code",
-	"version": "0.1.0",
-	"private": true,
-	"type": "module",
-	"main": "dist/main.cjs",
-	"scripts": {
-		"start": "node scripts/start.mjs",
-		"build": "node scripts/build.mjs",
-		"pretest": "node scripts/prepare-job.mjs",
-		"test": "tsx --test test/*.test.ts",
-		"check": "tsc --noEmit",
-		"verify:offline": "npm run check && npm run lint && npm test && npm run build && node scripts/privacy.mjs && node scripts/prove-sandbox.mjs && node scripts/prove-inputs.mjs && node scripts/smoke.mjs production && node scripts/smoke.mjs && node scripts/smoke.mjs fault && node scripts/smoke.mjs connections && node scripts/smoke.mjs approvals && node scripts/smoke.mjs stop && node scripts/smoke.mjs retry && node scripts/smoke.mjs budget && node scripts/prove-pending.mjs && node scripts/decision-smoke.mjs",
-		"verify:live": "tsx scripts/live.ts",
-		"package": "npm run build && node scripts/privacy.mjs && electron-builder --publish never",
-		"lint": "biome lint host adapters renderer test --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=security/noDangerouslySetInnerHtml"
-	},
-	"build": {
-		"appId": "local.th2code.desktop",
-		"directories": {
-			"output": "release"
-		},
-		"files": [
-			"dist/**",
-			"THIRD-PARTY.txt"
-		],
-		"mac": {
-			"target": "dmg",
-			"extendInfo": {
-				"NSMicrophoneUsageDescription": "録音ボタンを押したときに、音声をこの端末で文字に変換します。"
-			},
-			"identity": null,
-			"extraResources": [
-				{
-					"from": "native-bin/${arch}/th2-mac-job",
-					"to": "th2-mac-job"
-				}
-			]
-		},
-		"win": {
-			"target": "nsis",
-			"extraResources": [
-				{
-					"from": "native-bin/${arch}/th2-job.exe",
-					"to": "th2-job.exe"
-				}
-			]
-		},
-		"nsis": {
-			"packElevateHelper": false
-		},
-		"toolsets": {
-			"appimage": "1.0.3"
-		},
-		"linux": {
-			"target": "AppImage"
-		},
-		"afterPack": "scripts/check-native.cjs"
-	},
-	"devDependencies": {
-		"@base-ui/react": "1.9.0",
-		"@biomejs/biome": "2.6.11",
-		"@google/genai": "3.10.0",
-		"@types/node": "24.19.5",
-		"@types/react": "19.3.4",
-		"@types/react-dom": "19.3.0",
-		"class-variance-authority": "0.7.1",
-		"clsx": "2.1.1",
-		"electron": "45.7.0",
-		"electron-builder": "26.18.0",
-		"esbuild": "0.28.2",
-		"playwright": "1.66.0",
-		"react": "19.3.1",
-		"react-dom": "19.3.1",
-		"tailwind-merge": "3.7.3",
-		"tsx": "4.23.16",
-		"typescript": "7.0.2",
-		"zod": "4.6.7"
-	},
-	"overrides": {
-		"tar": "8.1.9",
-		"minimatch@>=7.0.0 <11.0.8": "11.0.13",
-		"semver@>=7.0.0 <7.8.6": "7.8.6"
-	},
-	"description": "Local multi-agent desktop",
-	"author": "th2code contributors"
+  "name": "th2code",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local multi-agent desktop",
+  "author": "th2code contributors",
+  "type": "module",
+  "main": "scripts/start.mjs",
+  "scripts": {
+    "start": "npm run build:desktop && node scripts/start.mjs",
+    "build:desktop": "node scripts/verify-desktop-inputs.mjs && npm run build && npm run stage:desktop",
+    "stage:desktop": "node web-port/production.mjs && node scripts/start.mjs --stage",
+    "dev:desktop": "node web-port/desktop.mjs",
+    "build": "node scripts/build.mjs",
+    "pretest": "node scripts/prepare-job.mjs",
+    "test": "node --import tsx --test \"test/*.test.ts\" \"web-port/*.test.mjs\"",
+    "check": "tsc --noEmit",
+    "verify:offline": "npm run check && npm run lint && npm test && npm run build && node scripts/privacy.mjs && node scripts/prove-sandbox.mjs && node scripts/prove-inputs.mjs && node scripts/smoke.mjs production && node scripts/smoke.mjs && node scripts/smoke.mjs fault && node scripts/smoke.mjs connections && node scripts/smoke.mjs approvals && node scripts/smoke.mjs stop && node scripts/smoke.mjs retry && node scripts/smoke.mjs budget && node scripts/prove-pending.mjs && node scripts/decision-smoke.mjs && npm run stage:desktop && node web-port/check-approval.mjs && node web-port/check-team.mjs",
+    "verify:desktop": "node scripts/verify-desktop-inputs.mjs && npm run build && npm run verify:desktop:ui",
+    "verify:desktop:ui": "npm run stage:desktop && node web-port/check.mjs",
+    "verify:live": "tsx scripts/live.ts",
+    "package": "node scripts/verify-desktop-inputs.mjs && npm run verify:offline && npm run verify:desktop:ui && electron-builder --publish never",
+    "lint": "biome lint --css-parse-tailwind-directives=true host adapters renderer test web-port --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=security/noDangerouslySetInnerHtml"
+  },
+  "devDependencies": {
+    "@base-ui/react": "1.9.0",
+    "@biomejs/biome": "2.6.11",
+    "@google/genai": "3.10.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "acorn": "8.16.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "0.564.0",
+    "marked": "18.4.0",
+    "playwright": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.3",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.8": "11.0.13",
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
+    "tar": "8.1.9"
+  },
+  "build": {
+    "appId": "local.th2code.desktop",
+    "directories": {
+      "app": ".audit/production",
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "THIRD-PARTY.txt"
+    ],
+    "mac": {
+      "target": "dmg",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "録音ボタンを押したときに、音声をこの端末で文字に変換します。"
+      },
+      "identity": null,
+      "extraResources": [
+        {
+          "from": "native-bin/${arch}/th2-mac-job",
+          "to": "th2-mac-job"
+        }
+      ]
+    },
+    "win": {
+      "target": "nsis",
+      "extraResources": [
+        {
+          "from": "native-bin/${arch}/th2-job.exe",
+          "to": "th2-job.exe"
+        }
+      ]
+    },
+    "nsis": {
+      "packElevateHelper": false
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
+    "linux": {
+      "target": "AppImage"
+    },
+    "afterPack": "scripts/check-native.cjs"
+  }
 }
