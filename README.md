@@ -1,3 +1,9 @@
+# th2code
+
+このフォークのデスクトップアプリは [th2code-app](./th2code-app/) です。起動手順と Gemini Decision 2 の設定は [アプリの README](./th2code-app/README.md) を参照してください。ルートの起動コマンドは上流の T3 Code 用です。
+
+---
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />

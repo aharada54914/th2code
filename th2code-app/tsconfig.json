@@ -1,0 +1,14 @@
+{
+	"compilerOptions": {
+		"target": "ES2023",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"strict": true,
+		"jsx": "react-jsx",
+		"types": ["node", "react"],
+		"allowImportingTsExtensions": true,
+		"skipLibCheck": true,
+		"paths": { "~/*": ["./renderer/*"] }
+	},
+	"include": ["*.ts", "adapters", "host", "renderer", "test", "scripts"]
+}
