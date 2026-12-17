@@ -265,6 +265,6 @@ test("Claude adapter: medium を --effort medium として CLI に渡し、契�
 		({ task: "x", target: { ...target("claude-code", "opus"), effort } }) as Job;
 	assert.equal(await createClaude({ spawn }).run(job("medium"), c), "done");
 	assert.deepEqual(calls[0].slice(-2), ["--effort", "medium"]);
-	await assert.rejects(createClaude({ spawn }).run(job("max"), c), /effort/);
+	await assert.rejects(createClaude({ spawn }).run(job("max"), c), /Claude では指定した推論レベルを利用できません/);
 	assert.equal(calls.length, 1);
 });

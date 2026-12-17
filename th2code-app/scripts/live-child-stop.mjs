@@ -168,7 +168,7 @@ try {
 		"Codex consultant (child 2, Answer as consultant): compute (137 * 29) + 18. Use long multiplication for 137 * 29, multiplying by each digit from right to left, carrying to the next column and shifting the tens row one place left. Add both rows and 18 exactly once, checking the carry into each column, including the thousands place. Independently verify the final sum using (137 * 30) - (137 - 18). Recheck any mismatch. Output exactly four ASCII digits. No words, formatting, JSON, separators or punctuation."
 	);
 	stage = "start";
-	await click("この配役で実行を開始");
+	await click("この担当で実行開始");
 	started = true;
 	const tab = i => page.getByRole("tab", { name: "#" + i + " 任意", exact: true });
 	await tab(1).waitFor();

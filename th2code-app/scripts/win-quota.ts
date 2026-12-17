@@ -44,7 +44,7 @@ async function boundary(quota: number) {
 			keyOf(team[0].target) === keyOf(luna));
 	} catch (error) {
 		check(label, quota === 9.9 && error instanceof Error &&
-			error.message.includes("残量のある候補がありません"));
+			error.message.includes("すべての候補で利用枠の残りが10%未満のため、担当を自動選択できません"));
 	}
 }
 

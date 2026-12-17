@@ -183,7 +183,7 @@ async function invoke(
 		)
 			throw Error("Codex 接続・モデルを再選択してください");
 		if (job.target.effort && !efforts.has(job.target.effort))
-			throw Error("Codex の指定 effort は利用できません");
+			throw Error("Codex では指定した推論レベルを利用できません");
 		const started = await rpc("thread/start", {
 			cwd: c.cwd,
 			model,

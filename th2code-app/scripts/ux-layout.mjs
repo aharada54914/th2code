@@ -17,7 +17,7 @@ import { checkChromium, chromiumNetwork } from "./chromium-network.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const repo = realpathSync(dirname(root));
-const label = "この配役で実行を開始";
+const label = "この担当で実行開始";
 
 assert.ok(process.argv[2], "Supply an output directory outside the checkout");
 const output = resolve(process.argv[2]);

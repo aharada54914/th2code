@@ -262,7 +262,7 @@ export function createClaude(deps: { spawn: Spawn }): Adapter {
 				effort !== "medium" &&
 				effort !== "high"
 			)
-				throw new Error("Claude の指定 effort は利用できません");
+				throw new Error("Claude では指定した推論レベルを利用できません");
 			c.signal.throwIfAborted();
 
 			const account =

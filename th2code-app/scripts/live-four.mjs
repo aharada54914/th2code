@@ -154,7 +154,7 @@ async function main() {
 		checkSelection(models, draft, state);
 		db = new DatabaseSync(join(home, "sessions.db"), { readOnly: true });
 		const rows = (q) => db.prepare(q).all();
-		await page.getByText("この配役で実行を開始").click();
+		await page.getByText("この担当で実行開始").click();
 		await page.getByRole("tab", { name: "#1 実装" }).waitFor();
 		const until = Date.now() + 3600000;
 		while (

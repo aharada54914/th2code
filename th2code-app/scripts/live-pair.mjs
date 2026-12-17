@@ -246,7 +246,7 @@ try {
 			].join("\n"),
 		);
 	db = new DatabaseSync(join(home, "sessions.db"), { readOnly: true });
-	await click("この配役で実行を開始");
+	await click("この担当で実行開始");
 	started = true;
 	stage = "finish";
 	for (let n = 0; n < 900 && !terminal(); n++) await delay(200);

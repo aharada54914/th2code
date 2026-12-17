@@ -61,7 +61,7 @@ try {
 		.locator("summary")
 		.filter({ hasText: "Gemini Decision 2 ・ オフ" })
 		.click();
-	const toggle = page.getByLabel("今回の依頼を判定する");
+	const toggle = page.getByLabel("今回の判定のために Google への送信に同意する");
 	assert.equal(await toggle.isChecked(), false);
 	await toggle.check();
 	await page
@@ -69,7 +69,7 @@ try {
 		.selectOption({ label: "codex / codex-local" });
 	await page.getByLabel(/資料候補/).fill("keep-marker\n---\nreject-marker");
 	assert.deepEqual(await app.evaluate(() => globalThis.testDecisions), []);
-	await page.getByText("この配役で実行を開始", { exact: true }).click();
+	await page.getByText("この担当で実行開始", { exact: true }).click();
 	await page.getByText(/難易度 0.20.*資料 1\/2/).waitFor();
 	assert.equal(await toggle.isChecked(), false);
 	let state;

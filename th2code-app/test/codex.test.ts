@@ -100,7 +100,7 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
 	);
 	await assert.rejects(
 		codex.run({ ...job, target: { ...job.target, effort: "high" } }, c),
-		/effort/,
+		/Codex では指定した推論レベルを利用できません/,
 	);
 	// Synthetic stdio records. The first terminal event closes the reference turn.
 	for (const trace of [

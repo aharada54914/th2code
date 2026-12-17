@@ -66,16 +66,16 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "停止済み",
 };
 const TIER_LABEL: Record<Tier, string> = { low: "低", medium: "中", high: "高" };
-const quotaText = (q?: number) => (q === undefined ? "残量不明" : `残量 ${q}%`);
+const quotaText = (q?: number) => (q === undefined ? "利用枠の残りは不明" : `利用枠の残り ${q}%`);
 
 /** Decision 2 の3段階自動振り分けで実際に割り当てた結果と残量。 */
 function RoutingReport({ report }: { report: NonNullable<State["routing"]> }) {
   return (
-    <section className="routing" aria-label="自動振り分けの割り当て">
+    <section className="routing" aria-label="担当の割り当て（自動選択）">
       <table className="routing-table">
-        <caption>自動振り分けの実際の割り当て</caption>
+        <caption>担当の割り当て（自動選択）</caption>
         <thead>
-          <tr><th>#</th><th>役割</th><th>難易度</th><th>階層</th><th>割り当て</th><th>effort</th><th>残量（実測／不明）</th><th>理由</th></tr>
+          <tr><th>#</th><th>役割</th><th>難易度</th><th>階層</th><th>担当AI</th><th>推論レベル</th><th>利用枠の残り</th><th>理由</th></tr>
         </thead>
         <tbody>
           {report.assignments.map((a) => (
@@ -93,7 +93,7 @@ function RoutingReport({ report }: { report: NonNullable<State["routing"]> }) {
         </tbody>
       </table>
       <small className="muted">
-        許可した候補: {report.pool.map((p) => `${p.connectionId} / ${p.modelId}（${quotaText(p.quota)}${p.quota !== undefined && p.quota < 10 ? "・除外" : ""}）`).join("、")}
+        自動選択の候補: {report.pool.map((p) => `${p.connectionId} / ${p.modelId}（${quotaText(p.quota)}${p.quota !== undefined && p.quota < 10 ? "・自動選択の対象外（残り10%未満）" : ""}）`).join("、")}
       </small>
     </section>
   );
@@ -693,7 +693,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
         {/* ---------- 中: 配役と依頼 ---------- */}
         <section className="pane composer" aria-labelledby="pane-team">
           <div className="pane-head">
-            <h2 id="pane-team">配役と依頼</h2>
+            <h2 id="pane-team">担当AIと依頼</h2>
             <span className="muted">#0 が親、以降が子</span>
           </div>
           <div className="pane-body stack">
@@ -778,9 +778,9 @@ function App({ initialDraft }: { initialDraft: Draft }) {
 
                   {agyModel && (
                     <label className="field">
-                      <span>推論強度</span>
+                      <span>推論レベル</span>
                       <select
-                        aria-label={`#${i} の推論強度`}
+                        aria-label={`#${i} の推論レベル`}
                         disabled={!levels.length || (enabled && ((i === 0 && !!light) || autoOn))}
                         value={m.effort ?? ""}
                         onChange={e => updateMember(i, { effort: levels.find(level => level === e.target.value) })}
@@ -788,7 +788,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                         <option value="">公式既定</option>
                         {levels.map(level => <option key={level} value={level}>{level}</option>)}
                       </select>
-                      {enabled && ((i === 0 && light) || autoOn) && <small>Decision 2 の自動振り分けを優先します。</small>}
+                      {enabled && ((i === 0 && light) || autoOn) && <small>実行開始時に推論レベルを自動選択します。</small>}
                     </label>
                   )}
 
@@ -889,12 +889,12 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             <details className="budget">
               <summary id="decision" aria-describedby={guidance("decision")}>Gemini Decision 2 ・ {enabled ? "今回のみ使用" : "オフ"}</summary>
               <div className="stack">
-                <small>開始時に依頼と候補資料・添付を Google に送信します。判定の API 料金は実行予算の集計外です。採用した資料は親にも渡します。</small>
-                <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)} /> 今回の依頼を判定する</label>
+                <small>実行開始時に依頼文と指定した資料候補・添付を Google に送信します。判定の API 料金は実行予算の集計外です。採用した資料は親にも渡します。</small>
+                <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)} /> 今回の判定のために Google への送信に同意する</label>
                 {enabled && <>
                   <label><input type="checkbox" checked={autoOn}
-                    onChange={e=>{ setAutoOn(e.target.checked); setLight(""); if (!e.target.checked) setPool([]); }} /> 3段階自動振り分け（親と各子）</label>
-                  <small>難易度の判定では役割ごとに依頼文と役割名だけを Google に送ります。ファイル名は含みません。選んだ候補は今回の実行にのみ使い、開始時に選択を解除します。</small>
+                    onChange={e=>{ setAutoOn(e.target.checked); setLight(""); if (!e.target.checked) setPool([]); }} /> 担当を自動選択（親と各子）</label>
+                  <small>実行開始時に役割ごとの難易度を3段階で判定し、候補から担当AIを選びます。この判定では依頼文と役割の説明だけを Google に送ります。選んだ候補は今回の実行にのみ使い、開始時に選択を解除します。</small>
                   {autoOn && (() => {
                     const options = lightConnections.flatMap(c=>(state?.models[c]??[]).map(id=>({c,id,key:JSON.stringify([c,id])})));
                     const tierText = (id: string) => {
@@ -902,7 +902,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                       return t.length ? t.map(v=>TIER_LABEL[v]).join("/") : "階層不明";
                     };
                     return <fieldset className="auto-pool">
-                      <legend>振り分けを許可するモデル（今回のみ・確認済みのみ）</legend>
+                      <legend>自動選択の候補（今回のみ・確認済みのモデル）</legend>
                       {options.length === 0 && <small className="muted">接続の「再確認」でモデルを取得してください。</small>}
                       {options.map(o =>
                         <label key={o.key} className="auto-option">
@@ -914,20 +914,20 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                         </label>)}
                       <div className="row gap">
                         <Button className="btn btn-ghost" disabled={!pool.length} onClick={()=>setPool([])}>選択をすべて解除</Button>
-                        <span className="muted small">{pool.length} 件を許可</span>
+                        <span className="muted small">{pool.length} 件を選択中</span>
                       </div>
                       <details>
-                        <summary>難易度と残量による選択基準</summary>
+                        <summary>難易度と利用枠の残りによる選択基準</summary>
                         <p>難易度が 0.3 未満は低（Luna・Hydrogen）、0.3 以上 0.7 未満は中（Sonnet・Astra）、0.7 以上は高（Opus・Carbon・Astra）です。</p>
-                        <p>残量が 10% 未満の候補は除外します。10% 以上 20% 未満は低（low）、20% 以上 50% 未満は中（medium）を上限とします。effort は公式に提示された値のみ送ります。</p>
-                        <p>残量が分かる候補を優先し、直近の失敗率が高い候補は後回しにします。</p>
+                        <p>利用枠の残りが10%未満の候補は自動選択の対象外です。推論レベルの上限は、残り10%以上20%未満で低（low）、20%以上50%未満で中（medium）です。モデルが対応を明示した値だけを送ります。</p>
+                        <p>利用枠の残りが不明な候補も対象ですが、残りが分かる候補を優先します。ほかの条件が同じなら、直近の失敗率が低い候補を優先します。</p>
                       </details>
                     </fieldset>;
                   })()}
                   {!autoOn && <>
                   <label className="field">軽量モデル
                     <select value={light} onChange={e=>setLight(e.target.value)}>
-                      <option value="">振り分けなし</option>
+                      <option value="">軽量モデルに切り替えない</option>
                       {lightConnections.flatMap(c=>(state?.models[c]??[]).map(id=>
                         <option key={JSON.stringify([c,id])} value={JSON.stringify([c,id])}>{c} / {id}</option>))}
                     </select>
@@ -943,8 +943,8 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                       return (state?.efforts?.[c]?.[m] ?? []).includes(want)
                         ? `${c} / ${m} / ${want}` : `${c} / ${m} / 公式既定（${want} 非対応）`;
                     };
-                    return <small role="note" aria-label="自動振り分け予定">
-                      自動振り分け（公式に提示された effort のみ送信）: 軽い → {plan(lc, lm, "low")} ／ 難しい → {lead ? plan(lead.provider, lead.modelId, "high") : "親未設定"}
+                    return <small role="note" aria-label="親の担当予定">
+                      親の担当予定（対応が確認できた推論レベルのみ送信）: 軽い → {plan(lc, lm, "low")} ／ 難しい → {lead ? plan(lead.provider, lead.modelId, "high") : "親未設定"}
                     </small>;
                   })()}
                   </>}
@@ -952,7 +952,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                     <Textarea rows={3} value={docs} onChange={e=>setDocs(e.target.value)} />
                   </label>
                   <label><input type="checkbox" checked={media} onChange={e=>setMedia(e.target.checked)} /> 開始時に画像・音声・動画・PDFを選択</label>
-                  <small>添付は Gemini 第1接続の親のみ、4件・合計8 MiBまで。資料と添付はスコア 0.7 以上を採用します。{autoOn && "自動振り分けでは、添付時の親を Gemini 第1接続の候補から選びます。"}</small>
+                  <small>添付は Gemini 第1接続の親のみ、4件・合計8 MiBまで。資料と添付はスコア 0.7 以上を採用します。{autoOn && "自動選択では、添付時の親を Gemini 第1接続の候補から選びます。"}</small>
                 </>}
               </div>
             </details>
@@ -975,7 +975,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             <div className="actions">
               {state?.decision==="判定中" && <Button className="btn btn-danger" onClick={()=>void run("stopDecision",{type:"stopDecision"})}>判定を停止</Button>}
               <Button className="btn btn-primary btn-lg" aria-describedby="start-guide" disabled={busy.has("start") || voiceBusy} onClick={() => void start()}>
-                {busy.has("start") ? "開始しています…" : "この配役で実行を開始"}
+                {busy.has("start") ? "開始しています…" : "この担当で実行開始"}
               </Button>
             </div>
           </footer>
@@ -1060,7 +1060,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             {sessions.length === 0 ? (
               <div className="empty-state">
                 <strong>まだ実行がありません</strong>
-                <span>配役と依頼を設定して実行を開始してください。</span>
+                <span>担当AIと依頼内容を設定し、実行を開始してください。</span>
               </div>
             ) : (
               <>
@@ -1240,7 +1240,7 @@ function SessionView(props: {
       {selectedAgent !== null && active && (
         <div className="row between small">
           <span className="muted">
-            {describeAgent(session, selectedAgent)} ／ {session.members[selectedAgent]?.target.modelId} / effort {session.members[selectedAgent]?.target.effort ?? "公式既定"}
+            {describeAgent(session, selectedAgent)} ／ {session.members[selectedAgent]?.target.modelId} / 推論レベル {session.members[selectedAgent]?.target.effort ?? "公式既定"}
           </span>
           <Button
             className="btn btn-danger btn-sm"

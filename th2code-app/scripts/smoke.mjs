@@ -190,7 +190,7 @@ async function launch(again) {
 			assert.equal(await page.getByRole("tab").count(), 0);
 			if (budget) {
 				await page.getByLabel("依頼ごとの予算").click();
-				const submit = page.getByText("この配役で実行を開始");
+				const submit = page.getByText("この担当で実行開始");
 				await page.getByLabel("実行回数", { exact: true }).fill("4");
 				await submit.click();
 				await page
@@ -213,7 +213,7 @@ async function launch(again) {
 				await strict.uncheck();
 				await page.getByLabel("合計トークン数", { exact: true }).fill("");
 			}
-			await page.getByText("この配役で実行を開始").click();
+			await page.getByText("この担当で実行開始").click();
 		}
 		if (approvals && !again) {
 			const cards = page.locator("article.approval");

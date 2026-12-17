@@ -370,7 +370,7 @@ else
 								m.target.effort &&
 								!supportedEfforts(m.target).includes(m.target.effort)
 							)
-								throw Error("指定 effort はこのモデルで公式に提示されていません");
+								throw Error("このモデルでは指定した推論レベルへの対応を確認できません");
 					if (!project && team.some((m) => m.paths?.length))
 						throw Error("プロジェクトを選択してください");
 					const task = cmd.type === "start" ? cmd.task : cmd.text;
@@ -389,7 +389,7 @@ else
 									(!agyRunnable && t.provider === "antigravity") ||
 									!models[t.connectionId as Connection]?.includes(t.modelId)
 								)
-									throw Error("自動振り分けの候補に未確認のモデルがあります");
+									throw Error("自動選択の候補に未確認のモデルがあります");
 							}
 							if (
 								opts.media &&
@@ -473,7 +473,7 @@ else
 									if (
 										!allowed.has(m.target.connectionId + "/" + m.target.modelId)
 									)
-										throw Error("自動振り分けの結果が候補外です");
+										throw Error("自動選択された担当AIが候補に含まれていません");
 							}
 							const routedLead = routed?.team[0] ?? lead;
 							// 自動振り分けなしの空判定は従来どおり triage が拒否する。

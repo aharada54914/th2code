@@ -69,7 +69,7 @@ try {
 	await page
 		.getByPlaceholder(/例: label/)
 		.fill(readFileSync(join(project, "USER-TASK.md"), "utf8"));
-	await page.getByText("この配役で実行を開始").click();
+	await page.getByText("この担当で実行開始").click();
 	await page.getByRole("tab", { name: "#1 実装" }).waitFor();
 	db = new DatabaseSync(join(home, "sessions.db"), { readOnly: true });
 	const status = () => db.prepare("select status from sessions").get()?.status;

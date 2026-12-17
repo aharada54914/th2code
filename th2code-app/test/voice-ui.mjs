@@ -72,7 +72,7 @@ test("音声入力は録音時のみマイクを使い、指定された下書�
   assert.ok(wav.length > 44 && wav.length <= 1920044);
   await draft.fill("編集中");
   await draft.press("Control+Enter");
-  assert.equal(await button(page,"この配役で実行を開始").isDisabled(),true);
+  assert.equal(await button(page,"この担当で実行開始").isDisabled(),true);
   assert.equal(await button(page,"選択して実際に操作").isDisabled(),true);
   await page.evaluate(() => window.finish("確認"));
   await task.getByText(/追記しました/).waitFor();

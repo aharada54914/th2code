@@ -104,8 +104,8 @@ test("Decision 2 Codex effort: low/high は turn/start に渡り、省略時は 
 		});
 	});
 	await t.test("未対応 effort は turn/start 前に拒否する", async () => {
-		await assert.rejects(run("lowonly", "high"), /effort/);
-		await assert.rejects(run("none", "low"), /effort/);
+		await assert.rejects(run("lowonly", "high"), /Codex では指定した推論レベルを利用できません/);
+		await assert.rejects(run("none", "low"), /Codex では指定した推論レベルを利用できません/);
 	});
 });
 
@@ -162,7 +162,7 @@ test("明示 medium は選択モデルが提示した場合だけ start から t
 		threadEffort: false,
 	});
 	for (const model of ["both", "none"]) {
-		await assert.rejects(run(model), /Codex の指定 effort は利用できません/);
+		await assert.rejects(run(model), /Codex では指定した推論レベルを利用できません/);
 	}
 	assert.equal(readFileSync(join(cwd, "turns"), "utf8"), '"medium"');
 });

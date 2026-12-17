@@ -427,7 +427,7 @@ export class Engine {
 						: [],
 				);
 		if (lead.role !== "lead" || children.some((m) => m.role === "lead"))
-			throw Error("配役を確認してください");
+			throw Error("担当の割り当てを確認してください");
 		const budget = new RequestBudget(limits);
 		const initialReservation = budget.reserve(
 			follow
@@ -760,7 +760,7 @@ export class Engine {
 				.strictObject({ jobs: z.array(z.number().int()) })
 				.parse(parse(plan)).jobs;
 			if (JSON.stringify(jobs) !== JSON.stringify(indices))
-				throw Error("委譲計画が配役と一致しません");
+				throw Error("委譲計画が担当の割り当てと一致しません");
 			root.signal.throwIfAborted();
 			db.status(id, "waiting_children");
 			const queue = jobs.filter((i) => team[i].role !== "review");

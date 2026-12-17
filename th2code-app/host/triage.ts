@@ -287,9 +287,9 @@ export async function autoRoute({
 	supported?: (target: Target) => readonly string[];
 }): Promise<{ team: Member[]; report: RouteReport; summary: string }> {
 	if (!key.trim()) throw Error("Decision 2 には GEMINI_API_KEY が必要です");
-	if (!team.length || team.length > 4) throw Error("配役を確認してください");
+	if (!team.length || team.length > 4) throw Error("担当の割り当てを確認してください");
 	if (!pool.length || new Set(pool.map(keyOf)).size !== pool.length)
-		throw Error("自動振り分けの候補を確認してください");
+		throw Error("自動選択の候補を確認してください");
 	const allow = pool.map(({ provider, connectionId, modelId }) => ({
 		provider,
 		connectionId,
@@ -304,14 +304,14 @@ export async function autoRoute({
 	);
 	signal.throwIfAborted();
 	if (!read || typeof read !== "object" || Array.isArray(read))
-		throw Error("残量情報が不正です");
+		throw Error("利用枠の残りを示す値が不正です");
 	const candidates: Candidate[] = allow.map((target, order) => {
 		const k = keyOf(target);
 		let quota: number | undefined;
 		if (Object.hasOwn(read, k)) {
 			const v: unknown = read[k];
 			if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 100)
-				throw Error("残量情報が不正です");
+				throw Error("利用枠の残りを示す値が不正です");
 			quota = v;
 		}
 		return { target, order, quota, failure: failures.get(k) };
@@ -319,7 +319,7 @@ export async function autoRoute({
 	const available = candidates.filter(
 		(c) => c.quota === undefined || c.quota >= 10,
 	);
-	if (!available.length) throw Error("残量のある候補がありません");
+	if (!available.length) throw Error("すべての候補で利用枠の残りが10%未満のため、担当を自動選択できません");
 	const assignments: Assignment[] = [];
 	const routed: Member[] = [];
 	for (const [agent, member] of team.entries()) {
@@ -345,7 +345,7 @@ export async function autoRoute({
 			throw Error(
 				agent === 0 && media
 					? "添付には Gemini 第1接続の候補を含めてください"
-					: "残量のある候補がありません",
+					: "すべての候補で利用枠の残りが10%未満のため、担当を自動選択できません",
 			);
 		const ranked = usable
 			.map((c) => ({ c, r: rank(c, tier) }))
@@ -381,11 +381,11 @@ export async function autoRoute({
 					? "階層不明"
 					: "近い階層で代替（モデル階層 " + fits.map((t) => TIER_JA[t]).join("/") + "）",
 			c.quota === undefined
-				? "残量不明"
-				: "残量 " +
+				? "利用枠の残りは不明"
+				: "利用枠の残り " +
 					c.quota +
 					"%" +
-					(r.cap === "high" ? "" : "（残量による上限 " + TIER_JA[r.cap] + "）"),
+					(r.cap === "high" ? "" : "（利用枠の残りによる推論レベルの上限 " + TIER_JA[r.cap] + "）"),
 			c.failure && c.failure.total >= 3
 				? "直近失敗 " + c.failure.failed + "/" + c.failure.total
 				: "",
@@ -417,7 +417,7 @@ export async function autoRoute({
 			})),
 		},
 		summary:
-			"自動振り分け " +
+			"担当の割り当て（自動選択） " +
 			assignments
 				.map(
 					(a) =>
@@ -435,7 +435,7 @@ export async function autoRoute({
 						" / " +
 						(a.effort ?? "公式既定") +
 						"（" +
-						(a.quota === undefined ? "残量不明" : "残量 " + a.quota + "%") +
+						(a.quota === undefined ? "利用枠の残りは不明" : "利用枠の残り " + a.quota + "%") +
 						"）",
 				)
 				.join(" ・ "),

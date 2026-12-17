@@ -463,7 +463,7 @@ test("run: 契約外の effort は CLI を起動せず拒否する", async () =>
 			}),
 			context().c,
 		),
-		/effort/,
+		/Claude では指定した推論レベルを利用できません/,
 	);
 	assert.equal(h.calls.length, 0);
 });

@@ -197,7 +197,7 @@ describe("autoRoute", () => {
 			pool: [opus],
 			record: { "claude-code/opus": 0 },
 		});
-		await assert.rejects(result, /残量のある候補がありません/);
+		await assert.rejects(result, /すべての候補で利用枠の残りが10%未満のため、担当を自動選択できません/);
 		assert.equal(calls.length, 0);
 	});
 
@@ -208,7 +208,7 @@ describe("autoRoute", () => {
 			assert.ok(out.team.every((m) => m.target.modelId === luna.modelId));
 			assert.equal(out.report.pool[0].quota, quota);
 			const { calls, result } = route([], { pool: [opus], record });
-			await assert.rejects(result, /残量のある候補がありません/);
+			await assert.rejects(result, /すべての候補で利用枠の残りが10%未満のため、担当を自動選択できません/);
 			assert.equal(calls.length, 0);
 		}
 	});
@@ -257,7 +257,7 @@ describe("autoRoute", () => {
 			}).result;
 			for (const m of known.team) assert.deepEqual(m.target, { ...opus, effort });
 			for (const a of known.report.assignments) {
-				assert.ok(a.reason.includes("残量 " + quota + "%"));
+				assert.ok(a.reason.includes("利用枠の残り " + quota + "%"));
 				assert.doesNotMatch(a.reason, /階層適合/);
 			}
 		}
@@ -273,7 +273,7 @@ describe("autoRoute", () => {
 			known.team.map((m) => m.target),
 		);
 		assert.equal(unknown.report.assignments[0].quota, undefined);
-		assert.match(unknown.report.assignments[0].reason, /残量不明/);
+		assert.match(unknown.report.assignments[0].reason, /利用枠の残りは不明/);
 	});
 
 	test("残量の取得には許可候補の複製だけを渡し、不正値と失敗は中止する", async () => {
@@ -299,7 +299,7 @@ describe("autoRoute", () => {
 			const { calls, result } = route([0.5], {
 				record: { "codex/gpt-6-luna": bad as number },
 			});
-			await assert.rejects(result, /残量情報が不正です/);
+			await assert.rejects(result, /利用枠の残りを示す値が不正です/);
 			assert.equal(calls.length, 0);
 		}
 		await assert.rejects(

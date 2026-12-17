@@ -254,7 +254,7 @@ try {
 		.getByPlaceholder(/例: label/)
 		.fill("Offline fixture. Delegate both roles. No files or tools.");
 	proof.stage = "parallel";
-	await click("この配役で実行を開始");
+	await click("この担当で実行開始");
 	const tab = (i) =>
 		page.getByRole("tab", { name: "#" + i + " 任意", exact: true });
 	await tab(1).waitFor();

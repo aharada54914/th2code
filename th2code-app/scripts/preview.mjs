@@ -56,7 +56,7 @@ try {
 		.filter({ hasText: "Gemini Decision 2 ・ オフ" })
 		.click();
 	assert.equal(
-		await page.getByLabel("今回の依頼を判定する").isChecked(),
+		await page.getByLabel("今回の判定のために Google への送信に同意する").isChecked(),
 		false,
 	);
 	await page

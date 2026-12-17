@@ -208,14 +208,14 @@ for line in sys.stdin:
 		.filter({ hasText: "Gemini Decision 2" });
 	assert.match(await summary.innerText(), /オフ/);
 	await summary.click();
-	const toggle = page.getByLabel("今回の依頼を判定する");
+	const toggle = page.getByLabel("今回の判定のために Google への送信に同意する");
 	const defaultOff = !(await toggle.isChecked());
 	assert.ok(defaultOff);
 	await toggle.check();
 	assert.match(await summary.innerText(), /今回のみ使用/);
 	const light = page.getByLabel("軽量モデル");
 	await light.selectOption({ label: "codex / offline-light" });
-	const plan = page.getByRole("note", { name: "自動振り分け予定" });
+	const plan = page.getByRole("note", { name: "親の担当予定" });
 	const docs = page.getByLabel(/資料候補/);
 	const expected = ["合成資料A", "合成資料B"];
 	await docs.fill(expected.join("\n---\n"));
@@ -251,7 +251,7 @@ for line in sys.stdin:
 		.filter(Boolean);
 	assert.deepEqual(documents, expected);
 	const finishObservation = await observeStarts(page);
-	await page.getByText("この配役で実行を開始", { exact: true }).click();
+	await page.getByText("この担当で実行開始", { exact: true }).click();
 	const error = page
 		.getByRole("alert")
 		.filter({ hasText: "Decision 2 には GEMINI_API_KEY が必要です" });
