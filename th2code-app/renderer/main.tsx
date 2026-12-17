@@ -15,7 +15,10 @@ import type {
   Role,
   Session,
   State,
+  Target,
+  Tier,
 } from "../contract.ts";
+import { modelTiers } from "../contract.ts";
 import { Badge } from "~/ui/badge";
 import { Button } from "~/ui/button";
 import { Input } from "~/ui/input";
@@ -62,6 +65,39 @@ const STATUS_LABEL: Record<string, string> = {
   cancelling: "停止中",
   cancelled: "停止済み",
 };
+const TIER_LABEL: Record<Tier, string> = { low: "低", medium: "中", high: "高" };
+const quotaText = (q?: number) => (q === undefined ? "残量不明" : `残量 ${q}%`);
+
+/** Decision 2 の3段階自動振り分けで実際に割り当てた結果と残量。 */
+function RoutingReport({ report }: { report: NonNullable<State["routing"]> }) {
+  return (
+    <section className="routing" aria-label="自動振り分けの割り当て">
+      <table className="routing-table">
+        <caption>自動振り分けの実際の割り当て</caption>
+        <thead>
+          <tr><th>#</th><th>役割</th><th>難易度</th><th>階層</th><th>割り当て</th><th>effort</th><th>残量</th><th>理由</th></tr>
+        </thead>
+        <tbody>
+          {report.assignments.map((a) => (
+            <tr key={a.agent}>
+              <td>{a.agent}</td>
+              <td>{ROLE_LABEL[a.role]}</td>
+              <td className="num">{a.score.toFixed(2)}</td>
+              <td>{TIER_LABEL[a.tier]}</td>
+              <td className="mono">{a.connectionId} / {a.modelId}</td>
+              <td>{a.effort ?? "公式既定"}</td>
+              <td className="num">{quotaText(a.quota)}</td>
+              <td>{a.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <small className="muted">
+        許可した候補: {report.pool.map((p) => `${p.connectionId} / ${p.modelId}（${p.quota === 0 ? "残量 0%・除外" : quotaText(p.quota)}）`).join("、")}
+      </small>
+    </section>
+  );
+}
 const TERMINAL = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
 const POLL_MS = 1500;
 const MAX_MEMBERS = 4;
@@ -327,6 +363,8 @@ function App({ initialDraft }: { initialDraft: Draft }) {
 
   const [enabled,setEnabled] = useState(false);
   const [light,setLight] = useState("");
+  const [autoOn,setAutoOn] = useState(false);
+  const [pool,setPool] = useState<string[]>([]);
   const [docs,setDocs] = useState("");
   const [media,setMedia] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -336,7 +374,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
   const pcActive = ["選択中","操作確認中","試行中","実行中","停止中"].includes(state?.desktop ?? "");
   const optIn = { freefall: state?.desktopOptIn?.freefall === true, localdive: state?.desktopOptIn?.localdive === true };
   useEffect(() => {
-    setEnabled(false); setLight(""); setDocs(""); setMedia(false); setPcTask("");
+    setEnabled(false); setLight(""); setAutoOn(false); setPool([]); setDocs(""); setMedia(false); setPcTask("");
   }, [state?.project]);
   const taskIme = useIme();
   const followIme = useIme();
@@ -513,15 +551,22 @@ function App({ initialDraft }: { initialDraft: Draft }) {
     const documents = docs.split(/^---$/m).map(s=>s.trim()).filter(Boolean);
     const alternatives = lightConnections.flatMap(c=>
       (state?.models[c]??[]).map(modelId=>({connectionId:c,provider:connectionProvider(c),modelId})));
-    const alternate = alternatives.find(t=>JSON.stringify([t.connectionId,t.modelId])===light);
-    if (enabled && ((light && !alternate) || (!light && !media && !documents.length) ||
+    const alternate = autoOn ? undefined : alternatives.find(t=>JSON.stringify([t.connectionId,t.modelId])===light);
+    // 確認済みの候補のうち、利用者がこの依頼で明示的に選んだものだけを送る。
+    const auto: Target[] = autoOn ? alternatives.filter(t=>pool.includes(JSON.stringify([t.connectionId,t.modelId]))) : [];
+    if (enabled && autoOn && (!auto.length || auto.length !== pool.length ||
+        (media && !auto.some(t=>t.connectionId==="gemini-api")))) {
+      setFormErrors(["自動振り分けの候補を確認済みモデルから1件以上選んでください。添付する場合は Gemini 第1接続の候補も必要です。"]);
+      return;
+    }
+    if (enabled && ((light && !alternate && !autoOn) || (!light && !autoOn && !media && !documents.length) ||
         documents.length>8 || documents.some(d=>d.length>8000))) {
       setFormErrors(["判定対象と軽量モデルの接続、資料の件数・文字数を確認してください。"]);
       return;
     }
-    setEnabled(false);
+    setEnabled(false); setAutoOn(false); setPool([]);
     const ok = await run("start", { type: "start", budget,
-      ...(enabled ? {decision:{...(alternate?{light:alternate}:{}),documents,media}} : {}), members: toMembers(draft.members), task: draft.task.trim() });
+      ...(enabled ? {decision:{...(alternate?{light:alternate}:{}),...(auto.length?{auto}:{}),documents,media}} : {}), members: toMembers(draft.members), task: draft.task.trim() });
     if (ok) {
       setDocs(""); setMedia(false); setLight("");
       setSelectedAgent(null);
@@ -724,14 +769,14 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                       <span>推論強度</span>
                       <select
                         aria-label={`#${i} の推論強度`}
-                        disabled={!levels.length || (i === 0 && enabled && !!light)}
+                        disabled={!levels.length || (enabled && ((i === 0 && !!light) || autoOn))}
                         value={m.effort ?? ""}
                         onChange={e => updateMember(i, { effort: levels.find(level => level === e.target.value) })}
                       >
                         <option value="">公式既定</option>
                         {levels.map(level => <option key={level} value={level}>{level}</option>)}
                       </select>
-                      {i === 0 && enabled && light && <small>Decision 2 の自動振り分けを優先します。</small>}
+                      {enabled && ((i === 0 && light) || autoOn) && <small>Decision 2 の自動振り分けを優先します。</small>}
                     </label>
                   )}
 
@@ -832,6 +877,33 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                 <small>開始時に依頼と候補資料・添付を Google に送信します。判定の API 料金は実行予算の集計外です。採用した資料は親にも渡します。</small>
                 <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)} /> 今回の依頼を判定する</label>
                 {enabled && <>
+                  <label><input type="checkbox" checked={autoOn}
+                    onChange={e=>{ setAutoOn(e.target.checked); setLight(""); if (!e.target.checked) setPool([]); }} /> 3段階自動振り分け（親と各子）</label>
+                  {autoOn && (() => {
+                    const options = lightConnections.flatMap(c=>(state?.models[c]??[]).map(id=>({c,id,key:JSON.stringify([c,id])})));
+                    const tierText = (id: string) => {
+                      const t = modelTiers(id);
+                      return t.length ? t.map(v=>TIER_LABEL[v]).join("/") : "階層不明";
+                    };
+                    return <fieldset className="auto-pool">
+                      <legend>振り分けを許可するモデル（今回のみ・確認済みのみ）</legend>
+                      {options.length === 0 && <small className="muted">接続の「再確認」でモデルを取得してください。</small>}
+                      {options.map(o =>
+                        <label key={o.key} className="auto-option">
+                          <input type="checkbox" checked={pool.includes(o.key)}
+                            disabled={!pool.includes(o.key) && pool.length >= 16}
+                            onChange={e=>setPool(p=>e.target.checked ? [...p.filter(k=>k!==o.key), o.key] : p.filter(k=>k!==o.key))} />
+                          <span className="mono">{o.c} / {o.id}</span>
+                          <span className="muted small">適合: {tierText(o.id)}</span>
+                        </label>)}
+                      <div className="row gap">
+                        <Button className="btn btn-ghost" disabled={!pool.length} onClick={()=>setPool([])}>選択をすべて解除</Button>
+                        <span className="muted small">{pool.length} 件を許可</span>
+                      </div>
+                      <small>親と各子の役割ごとに、依頼文と役割名だけを Google に送って難易度を判定します（ファイル名は送りません）。0.3 未満は低（Luna・Hydrogen）、0.7 未満は中（Sonnet・Astra）、それ以上は高（Opus・Carbon・Astra）に適合する候補を選びます。残量 0% は除外、20% 未満は温存して他を優先、残量不明も候補に含み、同条件なら既知残量を優先します。直近の失敗率が高い候補は後回しにします。effort は公式に提示された値のみ送ります。選択は開始時に解除されます。</small>
+                    </fieldset>;
+                  })()}
+                  {!autoOn && <>
                   <label className="field">軽量モデル
                     <select value={light} onChange={e=>setLight(e.target.value)}>
                       <option value="">振り分けなし</option>
@@ -854,15 +926,17 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                       自動振り分け（公式に提示された effort のみ送信）: 軽い → {plan(lc, lm, "low")} ／ 難しい → {lead ? plan(lead.provider, lead.modelId, "high") : "親未設定"}
                     </small>;
                   })()}
+                  </>}
                   <label className="field">資料候補（区切りは --- だけの行、最大8件、各8000文字）
                     <Textarea rows={3} value={docs} onChange={e=>setDocs(e.target.value)} />
                   </label>
                   <label><input type="checkbox" checked={media} onChange={e=>setMedia(e.target.checked)} /> 開始時に画像・音声・動画・PDFを選択</label>
-                  <small>添付は Gemini 第1接続の親のみ、4件・合計8 MiBまで。資料と添付はスコア 0.7 以上を採用します。</small>
+                  <small>添付は Gemini 第1接続の親のみ、4件・合計8 MiBまで。資料と添付はスコア 0.7 以上を採用します。{autoOn && "自動振り分けでは、添付時の親を Gemini 第1接続の候補から選びます。"}</small>
                 </>}
               </div>
             </details>
             {state?.decision && <small role="status">{state.decision}</small>}
+            {state?.routing && <RoutingReport report={state.routing} />}
             {state?.decision==="判定中" && <Button className="btn" onClick={()=>void run("stopDecision",{type:"stopDecision"})}>判定を停止</Button>}
             {formErrors.length > 0 && (
               <ul className="banner banner-warn" role="alert">

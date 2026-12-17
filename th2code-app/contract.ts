@@ -1,6 +1,44 @@
 export type Provider = "codex" | "claude-code" | "gemini-api" | "antigravity";
 export type Connection = Provider | "gemini-secondary";
-export type Decision = { light?: Target; documents: string[]; media: boolean };
+/** auto: 利用者がこの依頼に限り明示承認した候補。これ以外へは振り分けない。 */
+export type Decision = {
+	light?: Target;
+	auto?: Target[];
+	documents: string[];
+	media: boolean;
+};
+export type Tier = "low" | "medium" | "high";
+/** モデル名の系統ごとの適合階層。該当しないモデルは階層不明。 */
+const FAMILIES: Record<string, Tier[]> = {
+	luna: ["low"],
+	hydrogen: ["low"],
+	sonnet: ["medium"],
+	astra: ["medium", "high"],
+	opus: ["high"],
+	carbon: ["high"],
+};
+export function modelTiers(modelId: string): Tier[] {
+	const found = new Set<Tier>();
+	for (const w of modelId.toLowerCase().split(/[^a-z0-9]+/))
+		if (Object.hasOwn(FAMILIES, w)) for (const t of FAMILIES[w]) found.add(t);
+	return (["low", "medium", "high"] as const).filter((t) => found.has(t));
+}
+export type Assignment = {
+	agent: number;
+	role: Role;
+	score: number;
+	tier: Tier;
+	connectionId: string;
+	modelId: string;
+	effort?: "low" | "medium" | "high";
+	/** 残り割合 0..100。未取得は undefined。 */
+	quota?: number;
+	reason: string;
+};
+export type RouteReport = {
+	assignments: Assignment[];
+	pool: { connectionId: string; modelId: string; quota?: number }[];
+};
 export type Attachment = { mimeType: string; data: string };
 export type Target = {
 	effort?: "low" | "medium" | "high";
@@ -79,6 +117,7 @@ export type State = {
 	desktopReport?: { source: string; elapsedMs: number; digest: string };
 	desktopActions?: string[];
 	decision?: string;
+	routing?: RouteReport;
 };
 export type Budget = {
 	maxRuns: number;

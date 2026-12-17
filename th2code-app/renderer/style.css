@@ -228,3 +228,12 @@ select[aria-invalid="true"] { border-color: var(--bad); }
 
 .budget > summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
 .budget > .stack { margin-top: 10px; }
+
+.auto-pool { border: 1px solid var(--border); border-radius: var(--control-radius); padding: 8px 10px; display: grid; gap: 6px; min-width: 0; }
+.auto-pool > legend { font-weight: 600; padding: 0 4px; }
+.auto-option { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.routing { display: grid; gap: 6px; overflow-x: auto; }
+.routing-table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.routing-table caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.routing-table th, .routing-table td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.routing-table .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
