@@ -13,7 +13,8 @@ import {
 } from "./engine.ts";
 import { Voice } from "./voice.ts";
 import { Desktop } from "./desktop.ts";
-import { triage, loadMedia } from "./triage.ts";
+import { triage, loadMedia, autoRoute, failureRates } from "./triage.ts";
+import { readQuotas } from "./quota.ts";
 import { guardExternal, hostKey } from "./engine.ts";
 import { Store } from "./store.ts";
 import { Forge, forgeExecutable, needsNode } from "./forge.ts";
@@ -100,7 +101,9 @@ else
 		win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 		win.webContents.on("will-navigate", (e) => e.preventDefault());
 		const db = new Store(join(app.getPath("userData"), "sessions.db"));
-		const engine = new Engine(db, registry, 60000);
+		const engine = new Engine(db, registry, 60000, (t) =>
+			supportedEfforts(t),
+		);
 		let project = TEST_PROJECT || db.sessions()[0]?.project || "",
 			forge = "無効",
 			forgePath = "",
@@ -109,7 +112,17 @@ else
 		const harness = new Forge();
 		const desktop = new Desktop();
 		let decision = "",
+			routing: State["routing"],
 			judging: AbortController | undefined;
+		// 新しい順の成功・失敗だけを読み、接続・モデル別の直近失敗率に使う。
+		const recentFailures = () =>
+			failureRates(
+				db.db
+					.prepare(
+						"SELECT sessions.members AS members, runs.agent AS agent, runs.status AS status FROM runs JOIN sessions ON sessions.id = runs.sessionId WHERE runs.status IN ('succeeded','failed') ORDER BY runs.rowid DESC LIMIT 400",
+					)
+					.all() as { members: unknown; agent: unknown; status: unknown }[],
+			);
 		const models: State["models"] = {
 			codex: [],
 			"claude-code": [],
@@ -149,6 +162,7 @@ else
 			project,
 			forge,
 			decision,
+			routing,
 			desktopOptIn: desktop.optIn,
 			desktop: desktop.status,
 			desktopReport: desktop.report,
@@ -174,6 +188,7 @@ else
 				if (action === "transcribe") return voice.finish(wav);
 			}
 			const cmd = command.parse(raw);
+			const pool = cmd.type === "start" ? cmd.decision?.auto : undefined;
 			switch (cmd.type) {
 				case "setDesktopOptIn":
 					desktop.setOptIn(cmd.source, cmd.enabled);
@@ -207,6 +222,7 @@ else
 				case "project": {
 					judging?.abort();
 					decision = "";
+					routing = undefined;
 					const path = await pick(true);
 					if (path) {
 						epoch++;
@@ -359,12 +375,28 @@ else
 						throw Error("プロジェクトを選択してください");
 					const task = cmd.type === "start" ? cmd.task : cmd.text;
 					let extra: Awaited<ReturnType<typeof triage>> | undefined;
+					routing = undefined;
 					if (cmd.type === "start" && cmd.decision) {
 						const opts = cmd.decision;
 						const lead = cmd.members[0];
 						const light = opts.light;
 						const key = hostKey();
 						if (!key) throw Error("Decision 2 には GEMINI_API_KEY が必要です");
+						if (pool) {
+							for (const t of pool) {
+								assertRoute(t.provider, t.connectionId);
+								if (
+									(!agyRunnable && t.provider === "antigravity") ||
+									!models[t.connectionId as Connection]?.includes(t.modelId)
+								)
+									throw Error("自動振り分けの候補に未確認のモデルがあります");
+							}
+							if (
+								opts.media &&
+								!pool.some((t) => t.connectionId === "gemini-api")
+							)
+								throw Error("添付には Gemini 第1接続の候補を含めてください");
+						}
 						if (light) {
 							assertRoute(light.provider, light.connectionId);
 							if (
@@ -377,6 +409,7 @@ else
 						}
 						if (
 							opts.media &&
+							!pool &&
 							(lead.target.connectionId !== "gemini-api" ||
 								(light && light.connectionId !== "gemini-api"))
 						)
@@ -419,19 +452,67 @@ else
 								throw Error("添付選択を取り消しました");
 							const files = opts.media ? await loadMedia(paths) : [];
 							guardExternal(...files.map((f) => Buffer.from(f.data, "base64")));
-							extra = await triage(
-								key,
-								task,
-								lead,
-								opts,
-								files,
-								signal,
-								undefined,
-								supportedEfforts,
-							);
+							let routed: Awaited<ReturnType<typeof autoRoute>> | undefined;
+							if (pool) {
+								routed = await autoRoute({
+									key,
+									task,
+									team: cmd.members,
+									pool,
+									media: opts.media,
+									signal,
+									quotas: readQuotas,
+									failures: recentFailures(),
+									supported: supportedEfforts,
+								});
+								signal.throwIfAborted();
+								const allowed = new Set(
+									pool.map((t) => t.connectionId + "/" + t.modelId),
+								);
+								for (const m of routed.team)
+									if (
+										!allowed.has(m.target.connectionId + "/" + m.target.modelId)
+									)
+										throw Error("自動振り分けの結果が候補外です");
+							}
+							const routedLead = routed?.team[0] ?? lead;
+							// 自動振り分けなしの空判定は従来どおり triage が拒否する。
+							extra =
+								!pool || opts.documents.length || opts.media
+									? await triage(
+											key,
+											task,
+											routedLead,
+											{ light, documents: opts.documents, media: opts.media },
+											files,
+											signal,
+											undefined,
+											supportedEfforts,
+										)
+									: {
+											target: { ...routedLead.target },
+											media: [],
+											accepted: [],
+											summary: "",
+										};
 							signal.throwIfAborted();
-							lead.target = extra.target;
-							decision = extra.summary;
+							const final = (routed?.team ?? cmd.members).map((m, i) =>
+								i === 0 ? { ...m, target: extra!.target } : m,
+							);
+							// 非同期の判定・資料処理中に接続が更新され得るため、確定前に再確認する。
+							for (const { target: t } of final)
+								if (
+									(!TEST_PROJECT && !agyRunnable && t.provider === "antigravity") ||
+									!models[t.connectionId as Connection]?.includes(t.modelId) ||
+									(t.effort && !supportedEfforts(t).includes(t.effort))
+								)
+									throw Error("判定中に選択モデルが利用できなくなりました");
+							// すべての判定が成功した後にだけ配役を差し替える。パスと役割は保持する。
+							cmd.members.splice(0, cmd.members.length, ...final);
+							if (routed) routing = routed.report;
+							decision = [routed?.summary, extra.summary]
+								.filter(Boolean)
+								.join(" ・ ");
 						} catch (e) {
 							decision = "判定中止・本実行なし";
 							if (controller.signal.aborted) throw Error("判定を停止しました");
@@ -457,7 +538,11 @@ else
 									task,
 									team as import("../contract.ts").Member[],
 									cmd.budget,
-									extra,
+									extra && {
+										accepted: extra.accepted,
+										media: extra.media,
+										...(pool ? { auto: pool } : {}),
+									},
 								);
 					if (engine.active.size === before) await result;
 					else result.catch(() => console.error("run interrupted"));

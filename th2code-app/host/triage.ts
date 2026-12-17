@@ -1,7 +1,17 @@
 import { constants, type BigIntStats } from "node:fs";
 import { open, lstat } from "node:fs/promises";
 import { extname } from "node:path";
-import type { Decision, Member, Attachment, Target } from "../contract.ts";
+import {
+	modelTiers,
+	type Assignment,
+	type Decision,
+	type Member,
+	type Attachment,
+	type Role,
+	type RouteReport,
+	type Target,
+	type Tier,
+} from "../contract.ts";
 import { score } from "../adapters/decision.ts";
 
 const types = new Map(
@@ -149,5 +159,278 @@ export async function triage(
 		]
 			.filter(Boolean)
 			.join(" ・ "),
+	};
+}
+
+/* ---------------- 3段階自動振り分け（親と各子） ---------------- */
+
+const LEVEL: Record<Tier, number> = { low: 0, medium: 1, high: 2 };
+const TIER_JA: Record<Tier, string> = { low: "低", medium: "中", high: "高" };
+const ROLE_JA: Record<Role, string> = {
+	lead: "親",
+	implement: "実装",
+	test: "テスト",
+	review: "レビュー",
+	custom: "相談",
+};
+const ROLE_TEXT: Record<Role, string> = {
+	lead: "lead coordinator that plans delegation to child agents, integrates their results and writes the final summary",
+	implement: "implementer that edits source code for the requested behavior",
+	test: "test author that appends regression tests for the requested behavior",
+	review: "reviewer that reads the integrated diff without making changes",
+	custom: "consultant that answers without tools or edits",
+};
+const SOLO = "assistant that answers the user directly without tools";
+const SCARCE = 20;
+const keyOf = (t: { connectionId: string; modelId: string }) =>
+	t.connectionId + "/" + t.modelId;
+export const tierOf = (p: number): Tier =>
+	p < 0.3 ? "low" : p < 0.7 ? "medium" : "high";
+
+export type FailureStats = Map<string, { failed: number; total: number }>;
+/** 新しい順の実行履歴から接続・モデル別の直近失敗率を数える。 */
+export function failureRates(
+	rows: { members: unknown; agent: unknown; status: unknown }[],
+	perKey = 20,
+): FailureStats {
+	const out: FailureStats = new Map();
+	for (const row of rows) {
+		if (row.status !== "succeeded" && row.status !== "failed") continue;
+		let target: unknown;
+		try {
+			target = JSON.parse(String(row.members))[Number(row.agent)]?.target;
+		} catch {
+			continue;
+		}
+		const t = target as Partial<Target> | undefined;
+		if (typeof t?.connectionId !== "string" || typeof t.modelId !== "string")
+			continue;
+		const k = keyOf(t as Target);
+		const s = out.get(k) ?? { failed: 0, total: 0 };
+		if (s.total >= perKey) continue;
+		s.total++;
+		if (row.status === "failed") s.failed++;
+		out.set(k, s);
+	}
+	return out;
+}
+
+function abortable<T>(work: Promise<T>, signal: AbortSignal) {
+	signal.throwIfAborted();
+	return new Promise<T>((resolve, reject) => {
+		const stop = () => reject(signal.reason ?? Error("停止"));
+		signal.addEventListener("abort", stop, { once: true });
+		work.then(resolve, reject).finally(() =>
+			signal.removeEventListener("abort", stop),
+		);
+	});
+}
+
+type Candidate = {
+	target: Target;
+	order: number;
+	quota?: number;
+	failure?: { failed: number; total: number };
+};
+function rank(c: Candidate, tier: Tier) {
+	const want = LEVEL[tier];
+	let distance = 3;
+	let above = false;
+	for (const f of modelTiers(c.target.modelId)) {
+		const d = Math.abs(LEVEL[f] - want);
+		if (d < distance || (d === distance && LEVEL[f] > want)) {
+			distance = d;
+			above = LEVEL[f] >= want;
+		}
+	}
+	const scarce = c.quota !== undefined && c.quota < SCARCE;
+	const rate =
+		c.failure && c.failure.total >= 3 ? c.failure.failed / c.failure.total : 0;
+	return {
+		cost: distance + (scarce ? 1 : 0) + (rate >= 0.5 ? 1 : 0),
+		distance,
+		above,
+		scarce,
+		rate,
+	};
+}
+
+export async function autoRoute({
+	key,
+	task,
+	team,
+	pool,
+	media,
+	signal,
+	quotas,
+	failures = new Map(),
+	evaluate = score,
+	supported = () => [],
+}: {
+	key: string;
+	task: string;
+	team: Member[];
+	pool: Target[];
+	media: boolean;
+	signal: AbortSignal;
+	quotas: (
+		targets: Target[],
+		signal: AbortSignal,
+	) => Promise<Record<string, number>>;
+	failures?: FailureStats;
+	evaluate?: typeof score;
+	supported?: (target: Target) => readonly string[];
+}): Promise<{ team: Member[]; report: RouteReport; summary: string }> {
+	if (!key.trim()) throw Error("Decision 2 には GEMINI_API_KEY が必要です");
+	if (!team.length || team.length > 4) throw Error("配役を確認してください");
+	if (!pool.length || new Set(pool.map(keyOf)).size !== pool.length)
+		throw Error("自動振り分けの候補を確認してください");
+	const allow = pool.map(({ provider, connectionId, modelId }) => ({
+		provider,
+		connectionId,
+		modelId,
+	}));
+	const read = await abortable(
+		quotas(
+			allow.map((t) => ({ ...t })),
+			signal,
+		),
+		signal,
+	);
+	signal.throwIfAborted();
+	if (!read || typeof read !== "object" || Array.isArray(read))
+		throw Error("残量情報が不正です");
+	const candidates: Candidate[] = allow.map((target, order) => {
+		const k = keyOf(target);
+		let quota: number | undefined;
+		if (Object.hasOwn(read, k)) {
+			const v: unknown = read[k];
+			if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 100)
+				throw Error("残量情報が不正です");
+			quota = v;
+		}
+		return { target, order, quota, failure: failures.get(k) };
+	});
+	const available = candidates.filter((c) => c.quota !== 0);
+	if (!available.length) throw Error("残量のある候補がありません");
+	const assignments: Assignment[] = [];
+	const routed: Member[] = [];
+	for (const [agent, member] of team.entries()) {
+		signal.throwIfAborted();
+		const describe =
+			member.role === "lead" && team.length === 1
+				? SOLO
+				: ROLE_TEXT[member.role];
+		// 役割と依頼のみを送る。担当パスやファイル名は含めない。
+		const p = await evaluate(
+			key,
+			{ mode: "route", task: "Assigned role: " + describe + "\nUser request: " + task },
+			signal,
+		);
+		signal.throwIfAborted();
+		if (!Number.isFinite(p) || p < 0 || p > 1) throw Error("判定値が不正です");
+		const tier = tierOf(p);
+		const usable =
+			agent === 0 && media
+				? available.filter((c) => c.target.connectionId === "gemini-api")
+				: available;
+		if (!usable.length)
+			throw Error(
+				agent === 0 && media
+					? "添付には Gemini 第1接続の候補を含めてください"
+					: "残量のある候補がありません",
+			);
+		const ranked = usable
+			.map((c) => ({ c, r: rank(c, tier) }))
+			.sort(
+				(a, b) =>
+					a.r.cost - b.r.cost ||
+					Number(a.r.scarce) - Number(b.r.scarce) ||
+					a.r.rate - b.r.rate ||
+					a.r.distance - b.r.distance ||
+					Number(b.r.above) - Number(a.r.above) ||
+					// 同等なら既知残量の多い順。残量不明は温存対象外の既知残量の後。
+					(b.c.quota ?? -1) - (a.c.quota ?? -1) ||
+					a.c.order - b.c.order,
+			);
+		const { c, r } = ranked[0];
+		const target: Target = { ...c.target };
+		const prov = target.provider;
+		let effortNote = "";
+		if (prov === "codex" || prov === "claude-code" || prov === "antigravity") {
+			// 公式応答が明示した effort だけを送る。medium は公式既定接続のみ
+			// （Claude Code / Antigravity の medium は engine が親・子とも再検証）。
+			const ok =
+				supported(target).includes(tier) &&
+				(tier !== "medium" || target.connectionId === prov);
+			if (ok) target.effort = tier;
+			else effortNote = tier + " 非対応のため公式既定";
+		}
+		const fits = modelTiers(target.modelId);
+		const reason = [
+			r.distance === 0
+				? "階層適合"
+				: r.distance === 3
+					? "階層不明・他に候補なし"
+					: "近い階層で代替（適合 " + fits.map((t) => TIER_JA[t]).join("/") + "）",
+			c.quota === undefined
+				? "残量不明"
+				: "残量 " +
+					c.quota +
+					"%" +
+					(r.scarce ? "（" + SCARCE + "%未満・温存対象）" : ""),
+			c.failure && c.failure.total >= 3
+				? "直近失敗 " + c.failure.failed + "/" + c.failure.total
+				: "",
+			effortNote,
+		]
+			.filter(Boolean)
+			.join("・");
+		assignments.push({
+			agent,
+			role: member.role,
+			score: p,
+			tier,
+			connectionId: target.connectionId,
+			modelId: target.modelId,
+			...(target.effort ? { effort: target.effort } : {}),
+			...(c.quota === undefined ? {} : { quota: c.quota }),
+			reason,
+		});
+		routed.push({ ...member, paths: [...member.paths], target });
+	}
+	return {
+		team: routed,
+		report: {
+			assignments,
+			pool: candidates.map((c) => ({
+				connectionId: c.target.connectionId,
+				modelId: c.target.modelId,
+				...(c.quota === undefined ? {} : { quota: c.quota }),
+			})),
+		},
+		summary:
+			"自動振り分け " +
+			assignments
+				.map(
+					(a) =>
+						"#" +
+						a.agent +
+						ROLE_JA[a.role] +
+						" " +
+						a.score.toFixed(2) +
+						"→" +
+						TIER_JA[a.tier] +
+						" " +
+						a.connectionId +
+						" / " +
+						a.modelId +
+						" / " +
+						(a.effort ?? "公式既定") +
+						"（" +
+						(a.quota === undefined ? "残量不明" : "残量 " + a.quota + "%") +
+						"）",
+				)
+				.join(" ・ "),
 	};
 }
