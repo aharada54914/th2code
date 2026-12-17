@@ -75,7 +75,7 @@ function RoutingReport({ report }: { report: NonNullable<State["routing"]> }) {
       <table className="routing-table">
         <caption>自動振り分けの実際の割り当て</caption>
         <thead>
-          <tr><th>#</th><th>役割</th><th>難易度</th><th>階層</th><th>割り当て</th><th>effort</th><th>残量</th><th>理由</th></tr>
+          <tr><th>#</th><th>役割</th><th>難易度</th><th>階層</th><th>割り当て</th><th>effort</th><th>残量（実測／不明）</th><th>理由</th></tr>
         </thead>
         <tbody>
           {report.assignments.map((a) => (
@@ -294,22 +294,24 @@ function toMembers(members: DraftMember[]): Member[] {
   }));
 }
 
-function validate(draft: Draft, project: string, models: State["models"] | undefined): string[] {
-  const problems: string[] = [];
-  if (!project) problems.push("プロジェクトを選択してください。");
-  if (draft.task.trim() === "") problems.push("依頼内容を入力してください。");
-  draft.members.forEach((m, i) => {
+function validate(draft: Draft, project: string, models: State["models"] | undefined, available: readonly Connection[]) {
+  if (!project) return { id: "project", message: "プロジェクトを選択" };
+  if (!draft.task.trim()) return { id: "task", message: "依頼内容を入力してください。" };
+  for (const [i, m] of draft.members.entries()) {
     const name = `#${i} ${ROLE_LABEL[m.role]}`;
-    if (!m.modelId) problems.push(`${name}: モデルを選択してください。`);
-    else if (models && !(models[m.provider] ?? []).includes(m.modelId)) {
-      problems.push(`${name}: ${PROVIDER_LABEL[m.provider]} に存在しないモデルです。`);
+    if (!m.modelId || (models && !models[m.provider]?.includes(m.modelId))) {
+      if (!available.includes(m.provider)) return { id: `provider-${i}`, message: `${name}: 利用できるプロバイダーを選択してください。` };
+      return models?.[m.provider]?.length
+        ? { id: `model-${i}`, message: `${name}: モデルを選択してください。` }
+        : { id: `probe-${m.provider}`, message: `${name}: ${PROVIDER_LABEL[m.provider]} の「再確認」でモデルを取得してください。` };
     }
     if (["implement","test"].includes(m.role) && parsePaths(m.pathsText).length === 0) {
-      problems.push(`${name}: 書き込み可能なパスを1つ以上指定してください。`);
+      return { id: `paths-${i}`, message: `${name}: 書き込み可能なパスを1つ以上指定してください。` };
     }
-    if (!Number.isFinite(m.seconds) || m.seconds < 10) problems.push(`${name}: 制限時間は10秒以上にしてください。`);
-  });
-  return problems;
+    if (!Number.isFinite(m.seconds) || m.seconds < 10) {
+      return { id: `seconds-${i}`, message: `${name}: 制限時間は10秒以上にしてください。` };
+    }
+  }
 }
 
 const timeFormat = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -353,7 +355,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
   const inflight = useRef(new Set<string>());
 
   const [draft, setDraft] = useState<Draft>(initialDraft);
-  const [formErrors, setFormErrors] = useState<string[]>([]);
+  const [attempted, setAttempted] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<number | null>(null);
   const [drafts, setDrafts] = useState<Record<string,string>>({});
@@ -508,6 +510,8 @@ function App({ initialDraft }: { initialDraft: Draft }) {
     }));
 
   const connections: Connection[] = state?.models["gemini-secondary"] ? [...PROVIDERS, "gemini-secondary"] : PROVIDERS;
+  const showConnectionId = (id: Connection) =>
+    connections.some(other => other !== id && connectionProvider(other) === connectionProvider(id));
   const lightConnections = connections.filter(c => c !== "antigravity" || state?.agyRunnable);
   const changeProvider = (index: number, provider: Connection) =>
     updateMember(index, { provider, effort: undefined, modelHash: undefined, modelId: firstModel(state?.models, provider) });
@@ -536,34 +540,43 @@ function App({ initialDraft }: { initialDraft: Draft }) {
 
   const applyPreset = (preset: Preset) => {
     setDraft((d) => ({ ...d, members: preset.build(state?.models) }));
-    setFormErrors([]);
+    setAttempted(false);
   };
 
   /* ---- 実行開始 ---- */
   const budget = readBudget(draft.budget);
   const updateBudget = (patch: Partial<BudgetFields>) =>
     setDraft((d) => ({ ...d, budget: { ...d.budget, ...patch } }));
+  const documents = docs.split(/^---$/m).map(s=>s.trim()).filter(Boolean);
+  const alternatives = lightConnections.flatMap(c=>
+    (state?.models[c]??[]).map(modelId=>({connectionId:c,provider:connectionProvider(c),modelId})));
+  const alternate = autoOn ? undefined : alternatives.find(t=>JSON.stringify([t.connectionId,t.modelId])===light);
+  // 確認済みの候補のうち、利用者がこの依頼で明示的に選んだものだけを送る。
+  const auto: Target[] = autoOn ? alternatives.filter(t=>pool.includes(JSON.stringify([t.connectionId,t.modelId]))) : [];
+  const decisionProblem = () => {
+    if (!enabled) return;
+    if (autoOn && (!auto.length || auto.length !== pool.length ||
+        (media && !auto.some(t=>t.connectionId==="gemini-api")))) {
+      return "確認済みの候補を1件以上選んでください。添付時は Gemini 第1接続も必要です。";
+    }
+    if (documents.length > 8 || documents.some(d => d.length > 8000)) {
+      return "資料を8件以内、各8000文字以内にしてください。";
+    }
+    if (light && !alternate && !autoOn) return "確認済みの軽量モデルを選び直してください。";
+    if (!light && !autoOn && !media && !documents.length) return "軽量モデル、資料、添付のいずれかを指定するか、判定をオフにしてください。";
+  };
+  const decisionError = decisionProblem();
+  const problem = validate(draft, state?.project ?? "", state?.models, connections)
+    ?? (typeof budget === "string" ? { id: "budget", message: budget }
+      : decisionError ? { id: "decision", message: decisionError } : undefined);
+  const guidance = (id: string) => problem?.id === id ? "start-guide" : undefined;
   const start = async () => {
     if (voiceBusy) return;
-    const problems = validate(draft, state?.project ?? "", state?.models);
-    setFormErrors(problems);
-    if (problems.length > 0 || typeof budget === "string") return;
-    const documents = docs.split(/^---$/m).map(s=>s.trim()).filter(Boolean);
-    const alternatives = lightConnections.flatMap(c=>
-      (state?.models[c]??[]).map(modelId=>({connectionId:c,provider:connectionProvider(c),modelId})));
-    const alternate = autoOn ? undefined : alternatives.find(t=>JSON.stringify([t.connectionId,t.modelId])===light);
-    // 確認済みの候補のうち、利用者がこの依頼で明示的に選んだものだけを送る。
-    const auto: Target[] = autoOn ? alternatives.filter(t=>pool.includes(JSON.stringify([t.connectionId,t.modelId]))) : [];
-    if (enabled && autoOn && (!auto.length || auto.length !== pool.length ||
-        (media && !auto.some(t=>t.connectionId==="gemini-api")))) {
-      setFormErrors(["自動振り分けの候補を確認済みモデルから1件以上選んでください。添付する場合は Gemini 第1接続の候補も必要です。"]);
+    if (problem || typeof budget === "string") {
+      setAttempted(true);
       return;
     }
-    if (enabled && ((light && !alternate && !autoOn) || (!light && !autoOn && !media && !documents.length) ||
-        documents.length>8 || documents.some(d=>d.length>8000))) {
-      setFormErrors(["判定対象と軽量モデルの接続、資料の件数・文字数を確認してください。"]);
-      return;
-    }
+    setAttempted(false);
     setEnabled(false); setAutoOn(false); setPool([]);
     const ok = await run("start", { type: "start", budget,
       ...(enabled ? {decision:{...(alternate?{light:alternate}:{}),...(auto.length?{auto}:{}),documents,media}} : {}), members: toMembers(draft.members), task: draft.task.trim() });
@@ -595,15 +608,9 @@ function App({ initialDraft }: { initialDraft: Draft }) {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            T2
-          </span>
-          <div>
-            <h1>th2code</h1>
-            <p>ローカル協働デスクトップ</p>
-          </div>
+          <span className="brand-mark" aria-hidden="true">T2</span>
+          <h1>th2code</h1>
         </div>
-
         <div className="project">
           <span className="label">プロジェクト</span>
           <span className={cn("path", !state?.project && "empty")} title={state?.project || undefined}>
@@ -611,6 +618,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
           </span>
           <Button
             className="btn"
+            id="project" aria-describedby={guidance("project")}
             disabled={busy.has("project")}
             onClick={() => void run("project", { type: "project" })}
           >
@@ -620,6 +628,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
 
         <div className="status" role="status" aria-live="polite">
           <span className={cn("dot", connected ? "dot-ok" : "dot-bad")} aria-hidden="true" />
+          <span>ホスト</span>
           <span>{connected ? "接続中" : state ? "再接続待ち" : "接続待ち"}</span>
           {updatedAt !== null && <span className="muted">{timeFormat.format(updatedAt)}</span>}
         </div>
@@ -638,8 +647,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
         {/* ---------- 左: 接続 ---------- */}
         <section className="pane" aria-labelledby="pane-connections">
           <div className="pane-head">
-            <h2 id="pane-connections">接続</h2>
-            <span className="muted">1つの不調が他を止めません</span>
+            <h2 id="pane-connections">プロバイダー接続</h2>
           </div>
           <div className="pane-body stack">
             {connections.map((p) => {
@@ -648,10 +656,10 @@ function App({ initialDraft }: { initialDraft: Draft }) {
               return (
                 <article key={p} className="card conn">
                   <div className="conn-top">
-                    <strong>{PROVIDER_LABEL[p]}</strong>
+                    <strong title={`connectionId: ${p}`}>{PROVIDER_LABEL[p]}</strong>
                     <Badge className={cn("badge", `tone-${healthTone(health)}`)}>{health}</Badge>
                   </div>
-                  <div className="muted mono small">connectionId: {p}</div>
+                  <div className="muted mono small" hidden={!showConnectionId(p)}>connectionId: {p}</div>
                   {p === "antigravity" && state?.agyRunnable && (
                     <small>公式 CLI の標準権限（default）で実行します。ファイルや端末を操作できるため、信頼できるプロジェクトで使用してください。</small>
                   )}
@@ -662,6 +670,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                   <div className="row gap">
                     <Button
                       className="btn"
+                      id={`probe-${p}`} aria-describedby={guidance(`probe-${p}`)}
                       disabled={busy.has(`probe:${p}`)}
                       onClick={() => void run(`probe:${p}`, { type: "probe", provider: connectionProvider(p), connectionId: p })}
                     >
@@ -682,7 +691,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
         </section>
 
         {/* ---------- 中: 配役と依頼 ---------- */}
-        <section className="pane" aria-labelledby="pane-team">
+        <section className="pane composer" aria-labelledby="pane-team">
           <div className="pane-head">
             <h2 id="pane-team">配役と依頼</h2>
             <span className="muted">#0 が親、以降が子</span>
@@ -733,6 +742,8 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                     <label className="field">
                       <span>プロバイダー</span>
                       <select
+                        id={`provider-${i}`} aria-describedby={guidance(`provider-${i}`)}
+                        title={`connectionId: ${m.provider}`}
                         value={connections.includes(m.provider) ? m.provider : ""}
                         onChange={(e) => changeProvider(i, e.target.value as Connection)}
                       >
@@ -743,12 +754,13 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                           </option>
                         ))}
                       </select>
-                      <small className="mono muted">connectionId: {m.provider}</small>
+                      <small className="mono muted" hidden={!showConnectionId(m.provider)}>connectionId: {m.provider}</small>
                     </label>
 
                     <label className="field">
                       <span>モデル</span>
                       <select
+                        id={`model-${i}`} aria-describedby={guidance(`model-${i}`)}
                         value={modelMissing ? "" : m.modelId}
                         aria-invalid={modelMissing || undefined}
                         onChange={(e) => updateMember(i, { modelId: e.target.value, modelHash: undefined, effort: undefined })}
@@ -785,6 +797,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                       <span>{["implement","test"].includes(m.role)?"変更対象":"参照対象"}パス（1行に1つ）</span>
                       <Textarea
                         rows={2}
+                        id={`paths-${i}`} aria-describedby={guidance(`paths-${i}`)}
                         value={m.pathsText}
                         placeholder={i === 0 ? "子の対象もすべて含める" : "src/label.js\nREADME.md"}
                         spellCheck={false}
@@ -795,6 +808,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                       <span>制限時間（秒）</span>
                       <Input
                         type="number"
+                        id={`seconds-${i}`} aria-describedby={guidance(`seconds-${i}`)}
                         value={m.seconds}
                         min={10}
                         step={10}
@@ -811,7 +825,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             </Button>
 
             <details className="budget">
-              <summary aria-label="依頼ごとの予算">
+              <summary id="budget" aria-describedby={guidance("budget")} aria-label="依頼ごとの予算">
                 依頼ごとの予算　{typeof budget === "string" ? "要確認" :
                   `${budget.maxRuns}回・${budget.maxTurns}ターン・計${budget.maxSeconds}秒${budget.maxTokens ? "・" + budget.maxTokens + "トークン" + (budget.strict ? "（厳格）" : "（監視）") : ""}`}
               </summary>
@@ -854,6 +868,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             <label className="field">
               <span>依頼内容</span>
               <Textarea
+                id="task" aria-describedby={guidance("task")}
                 rows={5}
                 value={draft.task}
                 placeholder="例: label.js の不具合を直し、テストを追加してください。（Ctrl/⌘+Enter で開始）"
@@ -872,13 +887,14 @@ function App({ initialDraft }: { initialDraft: Draft }) {
               update={task => setDraft(d => ({...d, task}))} disabled={voiceBusy || busy.has("start")}
               lock={setVoiceBusy} />
             <details className="budget">
-              <summary>Gemini Decision 2 ・ {enabled ? "今回のみ使用" : "オフ"}</summary>
+              <summary id="decision" aria-describedby={guidance("decision")}>Gemini Decision 2 ・ {enabled ? "今回のみ使用" : "オフ"}</summary>
               <div className="stack">
                 <small>開始時に依頼と候補資料・添付を Google に送信します。判定の API 料金は実行予算の集計外です。採用した資料は親にも渡します。</small>
                 <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)} /> 今回の依頼を判定する</label>
                 {enabled && <>
                   <label><input type="checkbox" checked={autoOn}
                     onChange={e=>{ setAutoOn(e.target.checked); setLight(""); if (!e.target.checked) setPool([]); }} /> 3段階自動振り分け（親と各子）</label>
+                  <small>難易度の判定では役割ごとに依頼文と役割名だけを Google に送ります。ファイル名は含みません。選んだ候補は今回の実行にのみ使い、開始時に選択を解除します。</small>
                   {autoOn && (() => {
                     const options = lightConnections.flatMap(c=>(state?.models[c]??[]).map(id=>({c,id,key:JSON.stringify([c,id])})));
                     const tierText = (id: string) => {
@@ -900,7 +916,12 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                         <Button className="btn btn-ghost" disabled={!pool.length} onClick={()=>setPool([])}>選択をすべて解除</Button>
                         <span className="muted small">{pool.length} 件を許可</span>
                       </div>
-                      <small>親と各子の役割ごとに、依頼文と役割名だけを Google に送って難易度を判定します（ファイル名は送りません）。0.3 未満は低（Luna・Hydrogen）、0.7 未満は中（Sonnet・Astra）、それ以上は高（Opus・Carbon・Astra）に適合する候補を選びます。残量が 10% 未満の候補は除外します。10% 以上 20% 未満は低（low）、20% 以上 50% 未満は中（medium）を上限とします。残量が分かる候補を不明な候補より先に選びます。直近の失敗率が高い候補は後回しにします。effort は公式に提示された値のみ送ります。選択は開始時に解除されます。</small>
+                      <details>
+                        <summary>難易度と残量による選択基準</summary>
+                        <p>難易度が 0.3 未満は低（Luna・Hydrogen）、0.3 以上 0.7 未満は中（Sonnet・Astra）、0.7 以上は高（Opus・Carbon・Astra）です。</p>
+                        <p>残量が 10% 未満の候補は除外します。10% 以上 20% 未満は低（low）、20% 以上 50% 未満は中（medium）を上限とします。effort は公式に提示された値のみ送ります。</p>
+                        <p>残量が分かる候補を優先し、直近の失敗率が高い候補は後回しにします。</p>
+                      </details>
                     </fieldset>;
                   })()}
                   {!autoOn && <>
@@ -937,19 +958,27 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             </details>
             {state?.decision && <small role="status">{state.decision}</small>}
             {state?.routing && <RoutingReport report={state.routing} />}
-            {state?.decision==="判定中" && <Button className="btn" onClick={()=>void run("stopDecision",{type:"stopDecision"})}>判定を停止</Button>}
-            {formErrors.length > 0 && (
-              <ul className="banner banner-warn" role="alert">
-                {formErrors.map((message) => (
-                  <li key={message}>{message}</li>
-                ))}
-              </ul>
-            )}
-
-            <Button className="btn btn-primary btn-lg" disabled={busy.has("start") || voiceBusy} onClick={() => void start()}>
-              {busy.has("start") ? "開始しています…" : "この配役で実行を開始"}
-            </Button>
           </div>
+          <footer className="composer-footer">
+            <div id="start-guide" role="status" className={cn("guide", attempted && problem && "invalid")}>
+              {problem ? (
+                <button type="button" onClick={() => {
+                  const field = document.getElementById(problem.id);
+                  if (field?.parentElement instanceof HTMLDetailsElement) field.parentElement.open = true;
+                  field?.focus();
+                  field?.scrollIntoView({ block: "center" });
+                }}>
+                  {attempted && "要確認　"}{problem.message}
+                </button>
+              ) : "依頼欄で Ctrl / ⌘ + Enter"}
+            </div>
+            <div className="actions">
+              {state?.decision==="判定中" && <Button className="btn btn-danger" onClick={()=>void run("stopDecision",{type:"stopDecision"})}>判定を停止</Button>}
+              <Button className="btn btn-primary btn-lg" aria-describedby="start-guide" disabled={busy.has("start") || voiceBusy} onClick={() => void start()}>
+                {busy.has("start") ? "開始しています…" : "この配役で実行を開始"}
+              </Button>
+            </div>
+          </footer>
         </section>
 
         {/* ---------- 右: 実行 ---------- */}
@@ -959,6 +988,14 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             <span className="muted">{sessions.length} セッション</span>
           </div>
           <div className="pane-body stack">
+            {pcActive && <Button className="btn btn-danger" onClick={()=>void run("stopDesktop",{type:"stopDesktop"})}>PC操作を停止</Button>}
+            <ApprovalList
+              asks={state?.asks ?? []}
+              sessions={sessions}
+              busy={busy}
+              onReply={(ask, option) => void run(`reply:${ask.id}`, { type: "reply", id: ask.id, option })}
+            />
+
             <details className="budget" onToggle={e => setPcOpen(e.currentTarget.open)}>
               <summary>PC操作 ・ {pcActive ? state?.desktopReport?.source : pcTool} ・ {state?.desktop ?? "未起動"}</summary>
               <div className="stack">
@@ -996,7 +1033,6 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                 {state?.desktopReport?.source && <small>直近の接続先　{state.desktopReport.source}　{Math.floor(state.desktopReport.elapsedMs/1000)} 秒 / 120 秒
                   {state.desktopReport.digest && <span>　SHA-256 {state.desktopReport.digest.slice(0,12)}…</span>}</small>}
                 {!!state?.desktopActions?.length && <small role="status">直近の手順　{state.desktopActions.join(" → ")}</small>}
-                {pcActive && <Button className="btn" onClick={()=>void run("stopDesktop",{type:"stopDesktop"})}>PC操作を停止</Button>}
               </div>
             </details>
             <div className="forge">
@@ -1021,17 +1057,10 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                 {[true,false].map(retry => <Button key={String(retry)} className="btn" disabled={busy.has(card.id)} onClick={() => void run(card.id,{type:"retry",id:card.id,retry})}>{retry ? "この子だけ再試行" : "再試行しない"}</Button>)}
               </div>
             ))}
-            <ApprovalList
-              asks={state?.asks ?? []}
-              sessions={sessions}
-              busy={busy}
-              onReply={(ask, option) => void run(`reply:${ask.id}`, { type: "reply", id: ask.id, option })}
-            />
-
             {sessions.length === 0 ? (
               <div className="empty-state">
                 <strong>まだ実行がありません</strong>
-                <span>中央で配役と依頼を決めて開始してください。</span>
+                <span>配役と依頼を設定して実行を開始してください。</span>
               </div>
             ) : (
               <>
