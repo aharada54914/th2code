@@ -205,9 +205,9 @@ const codexOff = [
 	"skill_mcp_dependency_install",
 ];
 
-function controlPercent(limit: Json): number | undefined {
+function explicitlyStopped(limit: Json) {
 	const reached = limit.rateLimitReachedType;
-	if (
+	return (
 		limit.spendControlReached === true ||
 		(typeof reached === "string" &&
 			[
@@ -217,8 +217,11 @@ function controlPercent(limit: Json): number | undefined {
 				"workspace_owner_usage_limit_reached",
 				"workspace_member_usage_limit_reached",
 			].includes(reached))
-	)
-		return 0;
+	);
+}
+
+function controlPercent(limit: Json): number | undefined {
+	if (explicitlyStopped(limit)) return 0;
 	const cap = limit.individualLimit;
 	if (
 		isRecord(cap) &&
@@ -231,10 +234,10 @@ function controlPercent(limit: Json): number | undefined {
 		return cap.remainingPercent;
 }
 
-function limitPercent(limit: Json) {
+function routingPercent(limit: Json) {
 	const control = controlPercent(limit);
 	if (control === 0) return 0;
-	const remaining = control === undefined ? [] : [control];
+	let plan: number | undefined;
 	for (const w of [limit.primary, limit.secondary]) {
 		if (w === null || w === undefined) continue;
 		if (
@@ -243,9 +246,10 @@ function limitPercent(limit: Json) {
 			!Number.isFinite(w.usedPercent)
 		)
 			return undefined;
-		remaining.push(clamp(100 - w.usedPercent));
+		plan = Math.min(plan ?? 100, clamp(100 - w.usedPercent));
 	}
-	return remaining.length ? Math.min(...remaining) : undefined;
+	// The individual credit cap constrains routing but is not a subscription window.
+	return plan === undefined ? control : Math.min(plan, control ?? 100);
 }
 
 export function codexPercent(result: Json, modelId: string) {
@@ -261,9 +265,9 @@ export function codexPercent(result: Json, modelId: string) {
 				(l): l is Json => isRecord(l) && l.normalModelSlug === modelId,
 			)
 		: [];
-	if (byId.length > 1) return undefined;
-	if (!byId.length) return applicable && limitPercent(applicable);
-	const percent = limitPercent(byId[0]);
+	if (byId.length > 1) return byId.some(explicitlyStopped) ? 0 : undefined;
+	if (!byId.length) return applicable && routingPercent(applicable);
+	const percent = routingPercent(byId[0]);
 	return percent === undefined ? undefined : Math.min(percent, control ?? 100);
 }
 

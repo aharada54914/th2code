@@ -642,6 +642,14 @@ class AcpSessionClient {
 			return;
 		}
 		if (kind === "agent_message_chunk") {
+			// The prompt response and later notifications can share one stdout read.
+			if (
+				params.sessionId !== this.activeSessionId ||
+				![...this.pending.values()].some(
+					(entry) => entry.method === "session/prompt",
+				)
+			)
+				return;
 			const text = extractTextFromContent(update.content);
 			if (text.length > 0) {
 				this.chunks.push(text);
@@ -1005,15 +1013,12 @@ class AcpSessionClient {
 		}
 
 		if (this.modeFailure) throw this.modeFailure;
-		if (isRecord(raw) && typeof raw.stopReason === "string") {
-			if (raw.stopReason === "cancelled") {
-				throw createAbortError();
-			}
-			if (raw.stopReason !== "end_turn") {
-				throw new Error(
-					`agy acp prompt stopped with reason: ${raw.stopReason}`,
-				);
-			}
+		if (!isRecord(raw) || typeof raw.stopReason !== "string") {
+			throw new Error("agy acp prompt response missing stopReason");
+		}
+		if (raw.stopReason === "cancelled") throw createAbortError();
+		if (raw.stopReason !== "end_turn") {
+			throw new Error(`agy acp prompt stopped with reason: ${raw.stopReason}`);
 		}
 
 		return this.chunks.join("");

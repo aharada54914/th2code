@@ -17,7 +17,10 @@ import { Workspace } from "../host/files.ts";
 const src = "src/label.js",
 	suite = "test/label.test.js",
 	paths = [src, suite];
-function fixture(t: import("node:test").TestContext) {
+function fixture(
+	t: import("node:test").TestContext,
+	extra: Record<string, string> = {},
+) {
 	const dir = mkdtempSync(join(tmpdir(), "検証 例 "));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	cpSync("fixture", dir, { recursive: true });
@@ -37,6 +40,8 @@ function fixture(t: import("node:test").TestContext) {
 			],
 			{ cwd: dir },
 		);
+	for (const [path, text] of Object.entries(extra))
+		writeFileSync(join(dir, path), text);
 	git("init", "-q");
 	git("add", ".");
 	git("commit", "-qm", "fixture");
@@ -156,4 +161,37 @@ test("A02 an early exit zero cannot certify the integrated suite", async (t) => 
 		w = new Workspace(dir, paths);
 	w.stage({ [suite]: read(suite) + "\nprocess.exit(0);\n" }, [suite]);
 	await assert.rejects(w.test(new AbortController().signal), /完了/);
+});
+
+test("diff preserves CRLF, blank lines and the final unterminated line in text .db files", (t) => {
+	const path = "example.com.db";
+	const { dir, write } = fixture(t, { [path]: "old\n\n" });
+	write(path, "old\r\n\r\n");
+	const w = new Workspace(dir, [path]);
+	assert.throws(
+		() => w.stage({ [path]: "SQLite format 3\0" }, [path]),
+		/UTF-8/,
+	);
+	w.stage({ [path]: "new\r\nlast" }, [path]);
+	assert.equal(
+		w.diff(),
+		"--- a/example.com.db\n+++ b/example.com.db\n@@ -1,2 +1,2 @@\n" +
+			"-old\r\n-\r\n+new\r\n+last\n\\ No newline at end of file\n",
+	);
+});
+
+test("emptying and filling tracked files are edits, even when contents move", (t) => {
+	const { dir } = fixture(t, { "a.txt": "line\n", "b.txt": "" });
+	const pair = ["a.txt", "b.txt"];
+	const w = new Workspace(dir, pair);
+	assert.throws(
+		() => w.stage({ "new.txt": "line\n" }, ["new.txt"]),
+		/許可範囲外/,
+	);
+	w.stage({ "b.txt": "line\n", "a.txt": "" }, pair);
+	assert.equal(
+		w.diff(),
+		"--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +0,0 @@\n-line\n" +
+			"--- a/b.txt\n+++ b/b.txt\n@@ -0,0 +1,1 @@\n+line\n",
+	);
 });

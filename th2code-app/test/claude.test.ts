@@ -9,6 +9,23 @@ import { test } from "node:test";
 
 import type { Context, Job } from "../contract.ts";
 import { createClaude, type Spawn } from "../adapters/claude.ts";
+import { windowsExe } from "../adapters/process-group.ts";
+
+test("Windows Claude は同居する npm shim や別名の実行先にフォールバックしない", () => {
+	const env = { Path: "C:\\npm;C:\\native" };
+	const files = new Set([
+		"C:\\npm\\claude.cmd",
+		"C:\\npm\\wrapper.ps1",
+		"C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js",
+		"C:\\native\\claude.exe",
+	]);
+	const resolve = (name: string) => windowsExe(name, env, (p) => files.has(p));
+	assert.equal(resolve("claude"), "C:\\native\\claude.exe");
+	assert.throws(() => resolve("C:\\npm\\wrapper.ps1"), /\.exe/);
+	assert.throws(() => resolve("wrapper"), /\.exe/);
+	files.delete("C:\\native\\claude.exe");
+	assert.throws(() => resolve("claude"), /\.exe/);
+});
 
 /* ---------- 偽の Claude CLI ---------- */
 

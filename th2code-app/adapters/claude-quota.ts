@@ -5,7 +5,7 @@ import { join } from "node:path";
 const record = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 
-type Reading = { percent: number; expires: number };
+type Reading = { percent: number; expires: number; rejected: boolean };
 let latest: { account: string; scopes: Map<string, Reading> } | undefined;
 
 export async function claudeAccount(env: NodeJS.ProcessEnv) {
@@ -37,6 +37,8 @@ function quotaScope(type: unknown, model: string) {
 		case "five_hour":
 		case "seven_day":
 			return type;
+		case "monthly_spend":
+			return "monthly_spend:" + model;
 		case "seven_day_opus":
 		case "seven_day_sonnet":
 		case "seven_day_haiku":
@@ -86,6 +88,7 @@ export function observeClaudeQuota(
 		const scope = quotaScope(type, model);
 		const previous = updates.get(scope);
 		updates.set(scope, {
+			rejected: status === "rejected" || previous?.rejected === true,
 			percent: Math.min(previous?.percent ?? 100, percent),
 			expires: Math.min(previous?.expires ?? expires, expires),
 		});
@@ -106,7 +109,9 @@ export async function claudeQuotas(env: NodeJS.ProcessEnv) {
 	expireQuotas(scopes, Date.now());
 	return (model: string) => {
 		const family = /^(?:claude-)?(opus|sonnet|haiku)(?:-|\[|$)/i.exec(model)?.[1]?.toLowerCase();
-		let percent: number | undefined;
+		const spend = scopes.get("monthly_spend:" + model);
+		const hasPlan = scopes.has("five_hour") || scopes.has("seven_day");
+		let percent = hasPlan && !spend?.rejected ? undefined : spend?.percent;
 		for (const scope of ["five_hour", "seven_day", family, "model:" + model]) {
 			const reading = scope && scopes.get(scope);
 			if (reading)

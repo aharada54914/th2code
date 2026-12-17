@@ -19,6 +19,7 @@ const configOptions = [model,mode];
 const sessionId = "local";
 const send = obj => process.stdout.write(JSON.stringify({jsonrpc:"2.0",...obj})+"\n");
 const update = obj => ({method:"session/update",params:{sessionId,update:obj}});
+const chunk = text => update({sessionUpdate:"agent_message_chunk",content:{type:"text",text}});
 require("node:readline").createInterface({input:process.stdin}).on("line", line => {
  const {id,method,params}=JSON.parse(line);
  fs.appendFileSync("calls",method+" "+(params.configId||"")+"\n");
@@ -28,11 +29,22 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
   return send({id,result:{sessionId,...(scenario==="missing"?{configOptions:[model]}:{modes:{currentModeId:scenario==="unsafe"?"auto":"default"},configOptions})}});
  }
  if(method==="session/set_config_option"){
+  if(scenario==="ordered")send(chunk("before"));
   if(scenario==="changed")mode.currentValue="accept-edits";
   send({id,result:{configOptions:scenario==="lost"?[model]:configOptions}});
   return;
  }
  if(method==="session/prompt"){
+  if(scenario==="ordered"){
+   const toolCallId="53b47ec9-8aa0-43b7-a86d-a029abdbb77e:child";
+   const tools=["tool_call","tool_call_update","tool_call_content_chunk"].map(sessionUpdate =>
+    update({sessionUpdate,toolCallId,content:{type:"text",text:"tool"}}));
+   const unscoped=chunk("unscoped");
+   delete unscoped.params.sessionId;
+   const batch=[chunk("A"),...tools,unscoped,chunk("B"),{id,result:{stopReason:"end_turn"}},chunk("after")];
+   return process.stdout.write(batch.map(msg=>JSON.stringify({jsonrpc:"2.0",...msg})+"\n").join(""));
+  }
+  if(scenario==="incomplete")return send({id,result:{}});
   if(scenario==="notify")send(update({sessionUpdate:"current_mode_update",currentModeId:"yolo"}));
   if(scenario==="config")send(update({sessionUpdate:"config_option_update",configOptions:[model,{...mode,currentValue:"auto"}]}));
   send(update({sessionUpdate:"agent_message_chunk",content:{type:"text",text:"ok"}}));
@@ -57,6 +69,8 @@ const job: Job = {
 };
 for (const scenario of [
 	"normal",
+	"ordered",
+	"incomplete",
 	"missing",
 	"unsafe",
 	"changed",
@@ -95,6 +109,10 @@ for (const scenario of [
 		};
 		if (scenario === "normal")
 			assert.equal(await verifiedAgy.run(job, ctx), "ok");
+		else if (scenario === "ordered")
+			assert.equal(await verifiedAgy.run(job, ctx), "AB");
+		else if (scenario === "incomplete")
+			await assert.rejects(verifiedAgy.run(job, ctx), /stopReason/);
 		else if (scenario.startsWith("auth"))
 			await assert.rejects(verifiedAgy.models(ctx), (err) => {
 				assert.ok(err instanceof Error);
@@ -114,9 +132,12 @@ for (const scenario of [
 		assert.doesNotMatch(log, /set_mode|set_config_option mode\b/);
 		assert.equal(
 			log.includes("session/prompt"),
-			["normal", "notify", "config"].includes(scenario),
+			["normal", "ordered", "incomplete", "notify", "config"].includes(scenario),
 		);
-		assert.deepEqual(emitted, scenario === "normal" ? ["ok"] : []);
+		assert.deepEqual(
+			emitted,
+			scenario === "ordered" ? ["A", "B"] : scenario === "normal" ? ["ok"] : [],
+		);
 	});
 }
 test("sign-in requires the exact ACP code and prefix", () => {

@@ -1158,9 +1158,15 @@ function ApprovalList(props: {
   );
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function truncate(text: string, max: number): string {
-  const chars = Array.from(text);
-  return chars.length <= max ? text : `${chars.slice(0, max).join("")}…`;
+  if (text.length <= max) return text;
+  for (const { index, segment } of graphemes.segment(text)) {
+    max -= Array.from(segment).length;
+    if (max < 0) return text.slice(0, index) + "…";
+  }
+  return text;
 }
 
 /* ------------------------------------------------------------------ */

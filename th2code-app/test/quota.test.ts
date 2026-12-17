@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { claudeAccount, claudeQuotas, observeClaudeQuota } from "../adapters/claude-quota.ts";
 import { agyPercent, codexPercent, parseAgyUsage, readQuotas } from "../host/quota.ts";
 
 type TargetArg = Parameters<typeof readQuotas>[0][number];
@@ -178,4 +182,44 @@ test("Codex account controls constrain model buckets without inheriting default 
 	assert.equal(percent({ normalModelSlug: "other", spendControlReached: true }), 95);
 	assert.equal(percent({ individualLimit: { limit: "20", remainingPercent: 98 } }), 95);
 	assert.equal(codexPercent({ rateLimits: { normalModelSlug: "other", spendControlReached: true } }, "spark"), undefined);
+});
+
+test("Codex reserves the tightest allowance and honors denial even with duplicate slugs", () => {
+	const percent = (usedPercent: number, remainingPercent: number) =>
+		codexPercent({ rateLimits: {
+			primary: used(usedPercent),
+			individualLimit: { limit: "20", remainingPercent },
+		} }, "spark");
+	assert.equal(percent(91, 100), 9);
+	assert.equal(percent(90, 100), 10);
+	assert.equal(percent(100, 100), 0);
+	assert.equal(codexPercent({ rateLimitsByLimitId: {
+		a: { normalModelSlug: "spark", primary: used(10) },
+		b: { normalModelSlug: "spark", spendControlReached: true },
+	} }, "spark"), 0);
+});
+
+test("Claude monthly spend only constrains usage without a plan or on explicit rejection", async (t) => {
+	const home = await mkdtemp(join(tmpdir(), "quota-"));
+	t.after(() => rm(home, { recursive: true, force: true }));
+	const env = { HOME: home, USERPROFILE: home };
+	await writeFile(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { accountUuid: "test" } }));
+	const account = await claudeAccount(env);
+	assert.ok(account);
+	const observe = (info: object) => observeClaudeQuota(account, info, Date.now(), "sonnet");
+	const remaining = async () => (await claudeQuotas(env))?.("sonnet");
+	observe({ rateLimitType: "monthly_spend", utilization: 1 });
+	assert.equal(await remaining(), 0);
+	observe({ rateLimitType: "five_hour", utilization: 0.18 });
+	assert.equal(await remaining(), 82);
+	observe({ unifiedWindows: { monthly_spend: { utilization: 1 }, seven_day: { utilization: 0.9 } } });
+	assert.equal(await remaining(), 10);
+	observe({ rateLimitType: "seven_day", utilization: 0.91 });
+	assert.equal(await remaining(), 9);
+	observe({ rateLimitType: "monthly_spend", status: "rejected" });
+	assert.equal(await remaining(), 0);
+	observe({ rateLimitType: "monthly_spend", utilization: 0 });
+	assert.equal(await remaining(), 9);
+	observe({ rateLimitType: "five_hour", utilization: 1 });
+	assert.equal(await remaining(), 0);
 });
