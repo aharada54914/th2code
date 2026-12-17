@@ -6,14 +6,17 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import type { Job, Context } from "../contract.ts";
 
-test("A16 Codex stdio pagination, final message, rejection, no fallback and seven protocol traces", {
-	skip: process.platform === "win32",
-}, async (t) => {
-	const cwd = mkdtempSync(join(tmpdir(), "codex-test-"));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	writeFileSync(
-		join(cwd, "codex"),
-		`#!/usr/bin/env node
+test(
+  "A16 Codex stdio pagination, final message, rejection, no fallback and seven protocol traces",
+  {
+    skip: process.platform === "win32",
+  },
+  async (t) => {
+    const cwd = mkdtempSync(join(tmpdir(), "codex-test-"));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    writeFileSync(
+      join(cwd, "codex"),
+      `#!/usr/bin/env node
 if(process.argv.slice(2).some(arg=>/^(analytics[.]|feedback[.]|otel[.]|check_for_update_on_startup=)/.test(arg)))process.exit(1)
 const send=x=>console.log(JSON.stringify(x))
 require('readline').createInterface({input:process.stdin}).on('line',s=>{
@@ -21,7 +24,11 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
  const reply=result=>send({id,result})
  const ids={threadId:'a',turnId:'b'}
  if(m==='initialize') reply({})
- if(m==='account/read') reply({account:{type:'chatgpt'}})
+ if(m==='account/read') reply({account:{type:'chatgpt',planType:process.env.PLAN}})
+ if(m==='model/list' && process.env.PLAN==='enterprise'){
+   if(p.includeHidden!==false)process.exit(1)
+   return reply({data:[{model:p.cursor?'work-b':'work-a'},{model:'internal',hidden:true}],nextCursor:p.cursor?null:'next'})
+ }
  if(m==='config/read') reply({config:{...process.env.STATS_ENABLED ? {analytics:{enabled:true},feedback:{enabled:true},otel:{exporter:'otlp-http'}} : {},mcp_servers:{},web_search:'disabled',agents:{enabled:false},features:Object.fromEntries(process.argv.slice(2).flatMap((a,i)=>a==='--disable'?[[process.argv[i+3],false]]:[]))}})
  if(m==='model/list') reply({data:[{model:p.cursor?'two':'one',supportedReasoningEfforts:[{reasoningEffort:'low'}]}],nextCursor:p.cursor?null:'n'})
  if(m==='thread/start')reply({model:p.model,thread:{id:'a'},modelProvider:'openai',sandbox:{type:'readOnly',networkAccess:false}})
@@ -51,99 +58,100 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
  }
 })
 `,
-		{ mode: 0o700 },
-	);
-	const chunks: string[] = [];
-	const reports: number[] = [];
-	let refusals = 0;
-	const c: Context = {
-		invalidatePermission: () => {
-			refusals++;
-		},
-		reportTokens: (n) => reports.push(n),
-		cwd,
-		env: { PATH: cwd + ":" + dirname(process.execPath) },
-		signal: AbortSignal.timeout(5000),
-		emit: (s) => chunks.push(s),
-		ask: async () => assert.fail("unsafe grants"),
-		tool: async () => assert.fail(),
-	};
-	assert.deepEqual(await codex.models(c), ["one", "two"]);
-	await t.test("統計・フィードバック・OTel の有効設定でも接続できる", async () => {
-		assert.deepEqual(
-			await codex.models({ ...c, env: { ...c.env, STATS_ENABLED: "1" } }),
-			["one", "two"],
-		);
-	});
-	await t.test("model/list の supportedReasoningEfforts をモデル別に報告する", async () => {
-		const seen: [string, string[]][] = [];
-		await codex.models({ ...c, reportEfforts: (m, e) => seen.push([m, e]) });
-		assert.deepEqual(seen, [
-			["one", ["low"]],
-			["two", ["low"]],
-		]);
-	});
-	const job = {
-		target: { modelId: "two", provider: "codex", connectionId: "codex" },
-		task: "a",
-	} as Job;
-	assert.equal(await codex.run(job, c), "final");
-	assert.ok(chunks.includes("ok"));
-	assert.deepEqual(reports, [12]);
-	assert.equal(refusals, 3);
-	assert.equal(
-		await codex.run(
-			{ ...job, task: "effort", target: { ...job.target, effort: "low" } },
-			c,
-		),
-		"final",
-	);
-	await assert.rejects(
-		codex.run({ ...job, target: { ...job.target, effort: "high" } }, c),
-		/Codex では指定した推論レベルを利用できません/,
-	);
-	// Synthetic stdio records. The first terminal event closes the reference turn.
-	for (const trace of [
-		["final", "end"],
-		["foreign", "old", "staleEnd", "final", "final", "end", "end"],
-		["final", "old", "foreign", "end"],
-		["end", "final"],
-		["foreign", "old", "end"],
-		["final", "disconnect"],
-		["final", "broken"],
-	]) {
-		const terminal = trace.findIndex((x) =>
-			["end", "broken", "disconnect"].includes(x),
-		);
-		const expected =
-			trace[terminal] === "end" && trace.slice(0, terminal).includes("final");
-		const replay = codex.run(
-			{ ...job, task: "trace:" + trace.join(",") },
-			{ ...c, signal: AbortSignal.timeout(5000) },
-		);
-		if (expected) assert.equal(await replay, "final", trace.join(","));
-		else
-			await assert.rejects(
-				replay,
-				trace[terminal] === "broken"
-					? SyntaxError
-					: trace[terminal] === "disconnect"
-						? /切断/
-						: /応答未完了/,
-			);
-	}
-	const ctrl = new AbortController();
-	await assert.rejects(
-		codex.run(
-			{ ...job, task: "interrupt" },
-			{
-				...c,
-				signal: AbortSignal.any([c.signal, ctrl.signal]),
-				emit: () => ctrl.abort(),
-			},
-		),
-		{ name: "AbortError" },
-	);
-	job.target.modelId = "gone";
-	await assert.rejects(codex.run(job, c), /モデル/);
-});
+      { mode: 0o700 },
+    );
+    const chunks: string[] = [];
+    const reports: number[] = [];
+    let refusals = 0;
+    const c: Context = {
+      invalidatePermission: () => {
+        refusals++;
+      },
+      reportTokens: (n) => reports.push(n),
+      cwd,
+      env: { PATH: cwd + ":" + dirname(process.execPath) },
+      signal: AbortSignal.timeout(5000),
+      emit: (s) => chunks.push(s),
+      ask: async () => assert.fail("unsafe grants"),
+      tool: async () => assert.fail(),
+    };
+    assert.deepEqual(await codex.models(c), ["one", "two"]);
+    await t.test("ChatGPT Enterprise では全ページから表示対象のモデルだけを取得する", async () => {
+      assert.deepEqual(await codex.models({ ...c, env: { ...c.env, PLAN: "enterprise" } }), [
+        "work-a",
+        "work-b",
+      ]);
+    });
+    await t.test("統計・フィードバック・OTel の有効設定でも接続できる", async () => {
+      assert.deepEqual(await codex.models({ ...c, env: { ...c.env, STATS_ENABLED: "1" } }), [
+        "one",
+        "two",
+      ]);
+    });
+    await t.test("model/list の supportedReasoningEfforts をモデル別に報告する", async () => {
+      const seen: [string, string[]][] = [];
+      await codex.models({ ...c, reportEfforts: (m, e) => seen.push([m, e]) });
+      assert.deepEqual(seen, [
+        ["one", ["low"]],
+        ["two", ["low"]],
+      ]);
+    });
+    const job = {
+      target: { modelId: "two", provider: "codex", connectionId: "codex" },
+      task: "a",
+    } as Job;
+    assert.equal(await codex.run(job, c), "final");
+    assert.ok(chunks.includes("ok"));
+    assert.deepEqual(reports, [12]);
+    assert.equal(refusals, 3);
+    assert.equal(
+      await codex.run({ ...job, task: "effort", target: { ...job.target, effort: "low" } }, c),
+      "final",
+    );
+    await assert.rejects(
+      codex.run({ ...job, target: { ...job.target, effort: "high" } }, c),
+      /Codex では指定した推論レベルを利用できません/,
+    );
+    // Synthetic stdio records. The first terminal event closes the reference turn.
+    for (const trace of [
+      ["final", "end"],
+      ["foreign", "old", "staleEnd", "final", "final", "end", "end"],
+      ["final", "old", "foreign", "end"],
+      ["end", "final"],
+      ["foreign", "old", "end"],
+      ["final", "disconnect"],
+      ["final", "broken"],
+    ]) {
+      const terminal = trace.findIndex((x) => ["end", "broken", "disconnect"].includes(x));
+      const expected = trace[terminal] === "end" && trace.slice(0, terminal).includes("final");
+      const replay = codex.run(
+        { ...job, task: "trace:" + trace.join(",") },
+        { ...c, signal: AbortSignal.timeout(5000) },
+      );
+      if (expected) assert.equal(await replay, "final", trace.join(","));
+      else
+        await assert.rejects(
+          replay,
+          trace[terminal] === "broken"
+            ? SyntaxError
+            : trace[terminal] === "disconnect"
+              ? /切断/
+              : /応答未完了/,
+        );
+    }
+    const ctrl = new AbortController();
+    await assert.rejects(
+      codex.run(
+        { ...job, task: "interrupt" },
+        {
+          ...c,
+          signal: AbortSignal.any([c.signal, ctrl.signal]),
+          emit: () => ctrl.abort(),
+        },
+      ),
+      { name: "AbortError" },
+    );
+    job.target.modelId = "gone";
+    await assert.rejects(codex.run(job, c), /モデル/);
+  },
+);
