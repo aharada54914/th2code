@@ -213,6 +213,11 @@ async function launch(again) {
 				await strict.uncheck();
 				await page.getByLabel("合計トークン数", { exact: true }).fill("");
 			}
+			if (approvals) {
+				const region = page.getByRole("region", { name: "承認待ち" });
+				assert.equal(await region.getAttribute("aria-live"), "polite");
+				assert.equal(await region.getByRole("article").count(), 0);
+			}
 			await page.getByText("この担当で実行開始").click();
 		}
 		if (approvals && !again) {
@@ -228,6 +233,20 @@ async function launch(again) {
 				await second.locator(".approval-text").innerText(),
 				"試験の変更",
 			);
+			const region = page.getByRole("region", { name: "承認待ち" });
+			assert.equal(await region.getByRole("article").count(), 2);
+			async function checkActions(agent, request) {
+				const target = `${agent}.*${request}`;
+				const card = region.getByRole("article", { name: new RegExp(target) });
+				const action = (option) =>
+					card.getByRole("button", { name: new RegExp(`^${option}.*${target}`) });
+				assert.equal(await action("拒否").innerText(), "拒否");
+				const proceed = action("続行");
+				assert.equal(await proceed.innerText(), "続行");
+				return proceed;
+			}
+			const implement = await checkActions("#1 実装", "実装の変更");
+			const test = await checkActions("#2 テスト", "試験の変更");
 			const state = () =>
 				page.evaluate(() => window.th2.send({ type: "state" }));
 			const { asks } = await state();
@@ -243,7 +262,7 @@ async function launch(again) {
 			if (stopping) {
 				await page.getByRole("tab", { name: "#1 実装" }).click();
 				await page.getByRole("button", { name: "この子を停止" }).click();
-			} else await first.getByText("続行").click();
+			} else await implement.press("Enter");
 			await first.waitFor({ state: "detached" });
 			await assert.rejects(
 				page.evaluate(
@@ -258,7 +277,7 @@ async function launch(again) {
 			);
 			if (stopping) {
 				await page.getByRole("button", { name: "全体を停止" }).click();
-			} else await second.getByText("続行").click();
+			} else await test.press("Space");
 			await second.waitFor({ state: "detached" });
 		}
 		if (budget && again) {

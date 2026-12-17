@@ -1124,18 +1124,26 @@ function ApprovalList(props: {
   busy: ReadonlySet<string>;
   onReply: (ask: Ask, option: string) => void;
 }) {
-  if (props.asks.length === 0) return null;
   return (
-    <div className="approvals" aria-label="承認待ち">
+    <section
+      className="approvals"
+      aria-label="承認待ち"
+      aria-live="polite"
+      aria-relevant="additions"
+      style={props.asks.length === 0 ? { position: "absolute" } : undefined}
+    >
       {props.asks.map((ask) => {
         const session = props.sessions.find((s) => s.id === ask.sessionId);
+        const task = session ? `「${truncate(session.task, 24)}」` : "不明なセッション";
+        const target = `${task} ／ ${describeAgent(session, ask.agent)}`;
+        const label = `${target}、${ask.text}`;
         const pending = props.busy.has(`reply:${ask.id}`);
         return (
-          <article key={`${ask.sessionId}:${ask.id}`} className="card approval">
+          <article key={`${ask.sessionId}:${ask.id}`} className="card approval" aria-label={label}>
             <div className="approval-head">
               <Badge className="badge tone-warn">承認が必要</Badge>
               <span className="small muted">
-                {session ? `「${truncate(session.task, 24)}」` : "不明なセッション"} ／ {describeAgent(session, ask.agent)}
+                {target}
               </span>
             </div>
             <p className="approval-text">{ask.text}</p>
@@ -1143,6 +1151,7 @@ function ApprovalList(props: {
               {ask.options.map((option) => (
                 <Button
                   key={option}
+                  aria-label={`${option}、${label}`}
                   className="btn"
                   disabled={pending}
                   onClick={() => props.onReply(ask, option)}
@@ -1154,7 +1163,7 @@ function ApprovalList(props: {
           </article>
         );
       })}
-    </div>
+    </section>
   );
 }
 
