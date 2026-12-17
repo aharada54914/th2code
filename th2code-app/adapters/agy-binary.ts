@@ -1,5 +1,6 @@
 import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
+import { windowsExe } from "./process-group.ts";
 
 const AGY_BINARY_NAME = "agy";
 
@@ -32,6 +33,8 @@ export function resolveAgyBinary(env: NodeJS.ProcessEnv): string {
 	if (explicit) {
 		return explicit;
 	}
+
+	if (process.platform === "win32") return windowsExe(AGY_BINARY_NAME, env);
 
 	if (process.platform !== "darwin") {
 		return AGY_BINARY_NAME;

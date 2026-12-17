@@ -23,8 +23,11 @@ function fixture(t: TestContext, override: NodeJS.ProcessEnv = {}): Context {
 	};
 }
 
-test("Mac ACP uses private, distinct profiles and leaves HOME untouched", {
-	skip: process.platform !== "darwin",
+const windows = process.platform === "win32" && process.arch === "x64";
+const supported = windows || process.platform === "darwin";
+
+test("Official ACP uses private, distinct profiles and leaves HOME untouched", {
+	skip: !supported,
 }, (t) => {
 	const c = fixture(t, { AGY_BIN: " ", TMPDIR: "/unused" });
 	const first = agyProfile(c);
@@ -38,7 +41,7 @@ test("Mac ACP uses private, distinct profiles and leaves HOME untouched", {
 		for (const dir of [profile, app]) {
 			const stat = lstatSync(dir);
 			assert.ok(stat.isDirectory());
-			assert.equal(stat.mode & 0o777, 0o700);
+			if (!windows) assert.equal(stat.mode & 0o777, 0o700);
 		}
 		assert.deepEqual(readdirSync(profile), ["antigravity-acp"]);
 		assert.deepEqual(readdirSync(app), []);
@@ -52,11 +55,11 @@ test("Mac ACP uses private, distinct profiles and leaves HOME untouched", {
 			"--disable-telemetry",
 			"--include-default-customizations=false",
 			"--log-file",
-			"/dev/null",
+			windows ? "NUL" : "/dev/null",
 		]);
 		assert.deepEqual(env, {
 			...c.env,
-			...(process.env.USER ? { USER: process.env.USER } : {}),
+			...(windows ? { TEMP: c.cwd, TMP: c.cwd } : process.env.USER ? { USER: process.env.USER } : {}),
 			AGY_CLI_DISABLE_AUTO_UPDATE: "true",
 			GEMINI_HOME: profile,
 			TMPDIR: c.cwd,
@@ -66,8 +69,8 @@ test("Mac ACP uses private, distinct profiles and leaves HOME untouched", {
 });
 
 for (const override of ["AGY_BIN", "TH2CODE_AGY_BIN", null]) {
-	test(`preserves ACP defaults for ${override ?? "non-Mac platforms"}`, {
-		skip: !override && process.platform === "darwin",
+	test(`preserves ACP defaults for ${override ?? "unsupported platforms"}`, {
+		skip: !override && supported,
 	}, (t) => {
 		const c = fixture(t, override ? { [override]: "/synthetic/agy" } : {});
 		const { args, env } = agyProfile(c);

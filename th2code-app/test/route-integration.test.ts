@@ -130,7 +130,7 @@ test("route: 公式未提示または既定外接続の medium は送らない",
 	assert.equal(codex.team[0].target.effort, "medium");
 });
 
-test("route: 同コストなら既知残量の多い候補、残量不明は温存対象外の既知残量の後", async () => {
+test("route: 同コストなら既知残量の多い候補、残量不明は利用可能な既知残量の後", async () => {
 	const a = target("claude-code", "a-sonnet");
 	const b = target("antigravity", "b-sonnet");
 	const pick = async (q: Record<string, number>) =>
@@ -150,8 +150,9 @@ test("route: 同コストなら既知残量の多い候補、残量不明は温�
 	assert.equal(await pick({ "claude-code/a-sonnet": 90, "antigravity/b-sonnet": 40 }), "a-sonnet");
 	assert.equal(await pick({ "antigravity/b-sonnet": 30 }), "b-sonnet");
 	assert.equal(await pick({ "claude-code/a-sonnet": 30 }), "a-sonnet");
-	// 温存対象（20%未満）は残量不明より後。
-	assert.equal(await pick({ "claude-code/a-sonnet": 10 }), "b-sonnet");
+	// 10%から既知残量を優先する。
+	assert.equal(await pick({ "claude-code/a-sonnet": 10 }), "a-sonnet");
+	assert.equal(await pick({ "claude-code/a-sonnet": 9.9 }), "b-sonnet");
 	// 残量情報なしは候補順。
 	assert.equal(await pick({}), "a-sonnet");
 });

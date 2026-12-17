@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readQuotas } from "../host/quota.ts";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -506,4 +510,116 @@ test("A09 Claude result counts all input categories and output exactly once", as
 		assert.equal(await createClaude({ spawn }).run(job(), c), "ok");
 		assert.deepEqual(reports, [cache === 5 ? 18 : NaN]);
 	}
+});
+
+test("Claude CLI quota follows the signed-in account, including failed turns", async (t) => {
+	const home = mkdtempSync(join(tmpdir(), "claude-quota-"));
+	t.after(() => rmSync(home, { recursive: true, force: true }));
+	for (const name of ["HOME", "USERPROFILE"]) {
+		const old = process.env[name];
+		t.after(() => {
+			if (old === undefined) delete process.env[name];
+			else process.env[name] = old;
+		});
+		process.env[name] = home;
+	}
+	const login = (accountUuid: string) =>
+		writeFileSync(
+			join(home, ".claude.json"),
+			JSON.stringify({ oauthAccount: { accountUuid } }),
+		);
+	login("a");
+	const now = 1800000000;
+	t.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
+	const read = () =>
+		readQuotas(
+			[job().target, { ...job().target, connectionId: "other" }],
+			new AbortController().signal,
+		);
+	const run = (info: object, key?: string) => {
+		const { spawn } = harness((child) => {
+			child.line({ type: "rate_limit_event", rate_limit_info: info });
+			child.line({ type: "result", is_error: true, result: "failure" });
+			child.exit(1);
+		});
+		return assert.rejects(
+			createClaude({ spawn }).run(
+				job(),
+				context({
+					env: { HOME: home, USERPROFILE: home },
+					key,
+				}).c,
+			),
+			/failure/,
+		);
+	};
+	const resetsAt = now + 60;
+	const seven_day = {
+		utilization: 0.31,
+		resetsAt: now + 600,
+		status: "allowed",
+	};
+	await run({
+		status: "rejected",
+		rateLimitType: "five_hour",
+		resetsAt,
+		unifiedWindows: {
+			five_hour: { utilization: 1, resetsAt, status: "rejected" },
+			seven_day,
+		},
+	});
+	assert.deepEqual(await read(), { "claude-code/sonnet": 0 });
+	login("b");
+	assert.deepEqual(await read(), {});
+	login("a");
+	t.mock.timers.tick(60_000);
+	assert.deepEqual(await read(), {});
+	await run({ unifiedWindows: { five_hour: { utilization: 0.1 }, seven_day } });
+	await run({ status: "rejected" }, "dummy");
+	assert.deepEqual(await read(), { "claude-code/sonnet": 69 });
+	t.mock.timers.tick(300_000);
+	assert.deepEqual(await read(), {});
+	await run({ status: "allowed" });
+	assert.deepEqual(await read(), {});
+	await run({ status: "allowed", utilization: 1.2 });
+	assert.deepEqual(await read(), {});
+	await run({ status: "rejected" });
+	assert.deepEqual(await read(), { "claude-code/sonnet": 0 });
+
+	login("scoped");
+	const both = () => readQuotas(
+		[job().target, { ...job().target, modelId: "claude-opus-4-5" }],
+		new AbortController().signal,
+	);
+	const opus = "claude-code/claude-opus-4-5";
+	const sonnet = "claude-code/sonnet";
+	const seconds = Date.now() / 1000;
+	await run({ rateLimitType: "seven_day_opus", status: "rejected", resetsAt: seconds + 60 });
+	assert.deepEqual(await both(), { [opus]: 0 });
+	await run({ rateLimitType: "five_hour", utilization: 0.1, resetsAt: seconds + 120 });
+	assert.deepEqual(await both(), { [opus]: 0, [sonnet]: 90 });
+	t.mock.timers.tick(60_000);
+	assert.deepEqual(await both(), { [opus]: 90, [sonnet]: 90 });
+	await run({ unifiedWindows: { seven_day_sonnet: { utilization: 0.95 } } });
+	assert.deepEqual(await both(), { [opus]: 90, [sonnet]: 5 });
+	t.mock.timers.tick(60_000);
+	assert.deepEqual(await both(), { [sonnet]: 5 });
+	await run({ rateLimitType: "unknown", status: "rejected" });
+	assert.deepEqual(await both(), { [sonnet]: 0 });
+
+	login("shared");
+	await run({ rateLimitType: "seven_day", status: "rejected" });
+	t.mock.timers.tick(60_000);
+	await run({ rateLimitType: "five_hour", utilization: 0.1 });
+	assert.deepEqual(await both(), { [opus]: 0, [sonnet]: 0 });
+	t.mock.timers.tick(240_000);
+	assert.deepEqual(await both(), {});
+
+	await run({ rateLimitType: "five_hour", status: "rejected", resetsAt: Date.now() / 1000 + 60 });
+	await run({ unifiedWindows: { seven_day: { utilization: 0.2 } } });
+	assert.deepEqual(await both(), { [opus]: 0, [sonnet]: 0 });
+	t.mock.timers.tick(60_000);
+	assert.deepEqual(await both(), {});
+	await run({ rateLimitType: "five_hour", utilization: 0.1 });
+	assert.deepEqual(await both(), { [opus]: 90, [sonnet]: 90 });
 });

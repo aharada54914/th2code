@@ -19,6 +19,7 @@ import { guardExternal, hostKey } from "./engine.ts";
 import { Store } from "./store.ts";
 import { Forge, forgeExecutable, needsNode } from "./forge.ts";
 import { AgySignInRequiredError } from "../adapters/agy.ts";
+import { agyRunnable } from "../adapters/agy-profile.ts";
 import { registry } from "./providers.ts";
 import type { State, Connection } from "../contract.ts";
 declare const TEST_PROJECT: string;
@@ -31,8 +32,7 @@ function probeError(err: unknown) {
 		return "接続失敗・設定を確認";
 	}
 }
-const agyRunnable = process.platform === "darwin";
-const agyRequirement = "Antigravity の実行は macOS のみ対応しています。";
+const agyRequirement = "Antigravity の実行は macOS と Windows x64 に対応しています。";
 // Some AppImage launchers inject this switch when user namespaces fail.
 if (app.commandLine.hasSwitch("no-sandbox")) {
 	console.error(

@@ -16,7 +16,7 @@ import {
 } from "../scripts/a02-four.mjs";
 import { registry } from "./replay.ts";
 
-test("A02 production enables official agy permissions only on macOS", (t) => {
+test("A02 production enables official agy permissions only on macOS and Windows x64", (t) => {
 	const bytes = productionMain();
 	const main = decodeMain(bytes);
 	// Bind the status, team guard and Decision 2 guard to the same OS check.
@@ -28,25 +28,25 @@ test("A02 production enables official agy permissions only on macOS", (t) => {
 	const [, allowed, reason] = status;
 	assert.match(
 		main,
-		new RegExp("\\b" + allowed + '=process\\.platform==="darwin"[,;]'),
+		new RegExp("\\b" + allowed + '=process\\.platform==="darwin"\\|\\|process\\.platform==="win32"&&process\\.arch==="x64"[,;]'),
 	);
 	assert.ok(
 		main.includes(
-			reason + '="Antigravity の実行は macOS のみ対応しています。"',
+			reason + '="Antigravity の実行は macOS と Windows x64 に対応しています。"',
 		),
 	);
 	const team =
 		/if\(!(\w+)&&\w+\.some\((\w+)=>\2\.target\?\.provider==="antigravity"\)\)throw Error\((\w+)\)/.exec(
 			main,
 		);
-	assert.ok(team, "start and follow reject any agy member outside macOS");
+	assert.ok(team, "start and follow reject any agy member on unsupported platforms");
 	assert.equal(team[1], allowed);
 	assert.equal(team[3], reason);
 	const light =
 		/if\((\w+)&&\(\w+\(\1\.provider,\1\.connectionId\),!(\w+)&&\1\.provider==="antigravity"\|\|!\w+\[\1\.connectionId\]\?\.includes\(\1\.modelId\)\)\)throw Error\("軽量モデルが利用できません"\)/.exec(
 			main,
 		);
-	assert.ok(light, "Decision 2 rejects agy outside macOS");
+	assert.ok(light, "Decision 2 rejects agy on unsupported platforms");
 	assert.equal(light[2], allowed);
 	// Legacy four-provider proof still requires isolation on every platform.
 	const reasons = preflight(true, bytes);

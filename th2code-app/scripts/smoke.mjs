@@ -321,7 +321,9 @@ async function launch(again) {
 			if (retry && !again)
 				await page.getByRole("button", { name: "この子だけ再試行" }).click();
 			await page
-				.getByText("検証完了 node --test exit 0", { exact: true })
+				.locator(".event-text", {
+					hasText: /^【ホスト実測】\n[\s\S]+\n【親モデルの回答】\n検証完了 node --test exit 0$/,
+				})
 				.waitFor();
 			await page.getByRole("tab", { name: "#1 実装" }).click();
 			if (connections) {

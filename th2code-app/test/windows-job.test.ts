@@ -33,6 +33,20 @@ test("windowsExe only probes absolute local PATH entries in order", () => {
 	assert.throws(() => windowsExe("agent", env, () => false));
 });
 
+test("Windows provider CLIs prefer native PATH executables then local installs", () => {
+	const env = { Path: '.;"D:\\CLI tools"', USERPROFILE: "C:\\Users\\利用者" };
+	for (const name of ["agy", "codex", "claude"]) {
+		const first = "D:\\CLI tools\\" + name + ".exe";
+		const local = env.USERPROFILE + "\\.local\\bin\\" + name + ".exe";
+		assert.equal(windowsExe(name, env, () => true), first);
+		assert.equal(windowsExe(name, env, p => p === local), local);
+		assert.throws(() => windowsExe(name, { USERPROFILE: "relative" }, () => true));
+	}
+	const npm = "C:\\Roaming";
+	const exe = npm + "\\npm\\node_modules\\@openai\\codex\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\codex\\codex.exe";
+	assert.equal(windowsExe("codex", { APPDATA: npm }, p => p === exe), exe);
+});
+
 test("windowsExe rejects shims, relative paths, shares and shell syntax without probing", () => {
 	const checked: string[] = [];
 	for (const command of [

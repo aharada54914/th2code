@@ -181,7 +181,6 @@ const ROLE_TEXT: Record<Role, string> = {
 	custom: "consultant that answers without tools or edits",
 };
 const SOLO = "assistant that answers the user directly without tools";
-const SCARCE = 20;
 const keyOf = (t: { connectionId: string; modelId: string }) =>
 	t.connectionId + "/" + t.modelId;
 export const tierOf = (p: number): Tier =>
@@ -233,26 +232,32 @@ type Candidate = {
 	failure?: { failed: number; total: number };
 };
 function rank(c: Candidate, tier: Tier) {
-	const want = LEVEL[tier];
+	const quota = c.quota ?? 100;
+	const cap = quota < 20 ? "low" : quota < 50 ? "medium" : "high";
+	const effort = LEVEL[tier] > LEVEL[cap] ? cap : tier;
+	const want = LEVEL[effort];
+	const fits = modelTiers(c.target.modelId);
 	let distance = 3;
 	let above = false;
-	for (const f of modelTiers(c.target.modelId)) {
+	for (const f of fits) {
 		const d = Math.abs(LEVEL[f] - want);
 		if (d < distance || (d === distance && LEVEL[f] > want)) {
 			distance = d;
 			above = LEVEL[f] >= want;
 		}
 	}
-	const scarce = c.quota !== undefined && c.quota < SCARCE;
 	const rate =
 		c.failure && c.failure.total >= 3 ? c.failure.failed / c.failure.total : 0;
 	return {
-		cost: distance + (scarce ? 1 : 0) + (rate >= 0.5 ? 1 : 0),
+		cost: distance + (rate >= 0.5 ? 1 : 0),
 		distance,
 		above,
-		scarce,
+		overCap: cap !== "high" && !fits.some((f) => LEVEL[f] <= LEVEL[cap]),
+		cap,
+		effort,
+		fits,
 		rate,
-	};
+	} as const;
 }
 
 export async function autoRoute({
@@ -311,7 +316,9 @@ export async function autoRoute({
 		}
 		return { target, order, quota, failure: failures.get(k) };
 	});
-	const available = candidates.filter((c) => c.quota !== 0);
+	const available = candidates.filter(
+		(c) => c.quota === undefined || c.quota >= 10,
+	);
 	if (!available.length) throw Error("残量のある候補がありません");
 	const assignments: Assignment[] = [];
 	const routed: Member[] = [];
@@ -344,41 +351,41 @@ export async function autoRoute({
 			.map((c) => ({ c, r: rank(c, tier) }))
 			.sort(
 				(a, b) =>
+					Number(a.c.quota === undefined) - Number(b.c.quota === undefined) ||
+					Number(a.r.overCap) - Number(b.r.overCap) ||
 					a.r.cost - b.r.cost ||
-					Number(a.r.scarce) - Number(b.r.scarce) ||
 					a.r.rate - b.r.rate ||
 					a.r.distance - b.r.distance ||
 					Number(b.r.above) - Number(a.r.above) ||
-					// 同等なら既知残量の多い順。残量不明は温存対象外の既知残量の後。
 					(b.c.quota ?? -1) - (a.c.quota ?? -1) ||
 					a.c.order - b.c.order,
 			);
 		const { c, r } = ranked[0];
 		const target: Target = { ...c.target };
 		const prov = target.provider;
+		const { effort, fits } = r;
 		let effortNote = "";
 		if (prov === "codex" || prov === "claude-code" || prov === "antigravity") {
 			// 公式応答が明示した effort だけを送る。medium は公式既定接続のみ
 			// （Claude Code / Antigravity の medium は engine が親・子とも再検証）。
 			const ok =
-				supported(target).includes(tier) &&
-				(tier !== "medium" || target.connectionId === prov);
-			if (ok) target.effort = tier;
-			else effortNote = tier + " 非対応のため公式既定";
+				supported(target).includes(effort) &&
+				(effort !== "medium" || target.connectionId === prov);
+			if (ok) target.effort = effort;
+			else effortNote = effort + " 非対応のため公式既定";
 		}
-		const fits = modelTiers(target.modelId);
 		const reason = [
-			r.distance === 0
+			r.distance === 0 && effort === tier
 				? "階層適合"
 				: r.distance === 3
-					? "階層不明・他に候補なし"
-					: "近い階層で代替（適合 " + fits.map((t) => TIER_JA[t]).join("/") + "）",
+					? "階層不明"
+					: "近い階層で代替（モデル階層 " + fits.map((t) => TIER_JA[t]).join("/") + "）",
 			c.quota === undefined
 				? "残量不明"
 				: "残量 " +
 					c.quota +
 					"%" +
-					(r.scarce ? "（" + SCARCE + "%未満・温存対象）" : ""),
+					(r.cap === "high" ? "" : "（残量による上限 " + TIER_JA[r.cap] + "）"),
 			c.failure && c.failure.total >= 3
 				? "直近失敗 " + c.failure.failed + "/" + c.failure.total
 				: "",

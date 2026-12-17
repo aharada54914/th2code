@@ -201,23 +201,66 @@ describe("autoRoute", () => {
 		assert.equal(calls.length, 0);
 	});
 
-	test("残量 20% 未満は温存し、近い階層の他候補を優先する", async () => {
+	test("親子とも残量 10% 未満を除外し、不明候補は残す", async () => {
+		for (const quota of [5, 9.9]) {
+			const record = { "claude-code/opus": quota };
+			const out = await route([1, 1, 1], { pool: [opus, luna], record }).result;
+			assert.ok(out.team.every((m) => m.target.modelId === luna.modelId));
+			assert.equal(out.report.pool[0].quota, quota);
+			const { calls, result } = route([], { pool: [opus], record });
+			await assert.rejects(result, /残量のある候補がありません/);
+			assert.equal(calls.length, 0);
+		}
+	});
+
+	test("親子とも残量に応じてモデルと effort を選び、元の判定を保持する", async () => {
+		for (const [quota, expected, effort] of [
+			[10, luna, "low"],
+			[19.9, luna, "low"],
+			[20, sonnet, "medium"],
+			[49.9, sonnet, "medium"],
+			[50, opus, "high"],
+		] as const) {
+			const out = await route([0.9, 0.9, 0.1], {
+				record: {
+					"codex/gpt-6-luna": quota,
+					"claude-code/sonnet": quota,
+					"claude-code/opus": quota,
+				},
+			}).result;
+			for (const i of [0, 1]) {
+				assert.deepEqual(out.team[i].target, { ...expected, effort });
+				const a = out.report.assignments[i];
+				assert.deepEqual([a.score, a.tier, a.effort], [0.9, "high", effort]);
+				if (quota < 50) assert.doesNotMatch(a.reason, /階層適合/);
+				else assert.match(a.reason, /階層適合/);
+			}
+			assert.deepEqual(out.team[2].target, { ...luna, effort: "low" });
+		}
+	});
+
+	test("残量上限内の代替を優先し、既知候補が上限を超えても effort は制限する", async () => {
 		const out = await route([0.9, 0.9, 0.9], {
 			pool: [opus, sonnet],
 			record: { "claude-code/opus": 19.5, "claude-code/sonnet": 80 },
 		}).result;
-		assert.equal(out.team[0].target.modelId, "sonnet");
-		const only = await route([0.9, 0.9, 0.9], {
-			pool: [opus],
-			record: { "claude-code/opus": 5 },
+		assert.ok(out.team.every((m) => m.target.modelId === "sonnet"));
+		const lower = await route([1, 1, 1], {
+			pool: [opus, luna],
+			record: { "claude-code/opus": 49, "codex/gpt-6-luna": 20 },
 		}).result;
-		assert.equal(only.team[0].target.modelId, "opus");
-		assert.match(only.report.assignments[0].reason, /残量 5%（20%未満・温存対象）/);
-		const ample = await route([0.9, 0.9, 0.9], {
-			pool: [opus, sonnet],
-			record: { "claude-code/opus": 20 },
-		}).result;
-		assert.equal(ample.team[0].target.modelId, "opus");
+		assert.ok(lower.team.every((m) => m.target.modelId === luna.modelId));
+		for (const [quota, effort] of [[10, "low"], [20, "medium"]] as const) {
+			const known = await route([1, 1, 1], {
+				pool: [sonnet, opus],
+				record: { "claude-code/opus": quota },
+			}).result;
+			for (const m of known.team) assert.deepEqual(m.target, { ...opus, effort });
+			for (const a of known.report.assignments) {
+				assert.ok(a.reason.includes("残量 " + quota + "%"));
+				assert.doesNotMatch(a.reason, /階層適合/);
+			}
+		}
 	});
 
 	test("全候補が残量不明なら同じ残量のときと同じ配役になる", async () => {

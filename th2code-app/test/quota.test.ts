@@ -152,3 +152,30 @@ test("abort: readQuotas rejects with abort reason before or during execution", a
 	mid.abort(reason);
 	await assert.rejects(pending, (err: unknown) => err === reason);
 });
+
+test("Codex enterprise uses reported percentages or explicit denial only", () => {
+	const percent = (fields: object) =>
+		codexPercent({ rateLimits: { planType: "enterprise", ...fields } }, "gpt-5");
+	assert.equal(percent({ credits: null }), undefined);
+	assert.equal(percent({ credits: { hasCredits: false, balance: null } }), undefined);
+	assert.equal(percent({ primary: used(23) }), 77);
+	assert.equal(percent({ individualLimit: { limit: "unlimited", remainingPercent: 100 } }), undefined);
+	assert.equal(percent({ individualLimit: { limit: "10.00", remainingPercent: 42 }, primary: used(30) }), 42);
+	assert.equal(percent({ spendControlReached: true }), 0);
+	assert.equal(percent({ rateLimitReachedType: "workspace_member_credits_depleted" }), 0);
+	assert.equal(codexPercent({ ordinaryUsageAllowed: false, rateLimits: { primary: used(10) } }, "gpt-5"), 0);
+});
+
+test("Codex account controls constrain model buckets without inheriting default usage", () => {
+	const percent = (fields: object) =>
+		codexPercent({
+			rateLimits: { primary: used(99), ...fields },
+			rateLimitsByLimitId: { spark: { normalModelSlug: "spark", primary: used(5) } },
+		}, "spark");
+	assert.equal(percent({ spendControlReached: true }), 0);
+	assert.equal(percent({ rateLimitReachedType: "workspace_owner_usage_limit_reached" }), 0);
+	assert.equal(percent({ normalModelSlug: null, individualLimit: { limit: "20", remainingPercent: 8 } }), 8);
+	assert.equal(percent({ normalModelSlug: "other", spendControlReached: true }), 95);
+	assert.equal(percent({ individualLimit: { limit: "20", remainingPercent: 98 } }), 95);
+	assert.equal(codexPercent({ rateLimits: { normalModelSlug: "other", spendControlReached: true } }, "spark"), undefined);
+});

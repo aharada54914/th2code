@@ -114,9 +114,9 @@ try {
 			const health = (await badge.innerText()).trim();
 			const expected =
 				provider === "antigravity"
-					? process.platform === "darwin"
+					? process.platform === "darwin" || (process.platform === "win32" && process.arch === "x64")
 						? "ACP 接続済み・公式 CLI の権限で実行"
-						: "ACP 接続済み・候補のみ。Antigravity の実行は macOS のみ対応しています。"
+						: "ACP 接続済み・候補のみ。Antigravity の実行は macOS と Windows x64 に対応しています。"
 					: "候補取得済み・利用権未確認";
 			const count = Number(
 				(await card.innerText()).match(/モデル\s+(\d+)\s+件/)?.[1],

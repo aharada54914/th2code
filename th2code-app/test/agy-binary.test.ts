@@ -61,7 +61,7 @@ describe("resolveAgyBinary: 明示指定", () => {
 	});
 });
 
-describe("resolveAgyBinary: macOS 以外", { skip: isMac }, () => {
+describe("resolveAgyBinary: その他の OS", { skip: isMac || process.platform === "win32" }, () => {
 	test("明示指定がなければ agy を返す", () => {
 		assert.equal(resolveAgyBinary({ PATH: "", HOME: "" }), "agy");
 	});
@@ -184,4 +184,20 @@ describe("resolveAgyBinary: macOS", { skip: !isMac }, () => {
 				error.message.includes("見つかりません"),
 		);
 	});
+});
+
+test("Windows agy.exe prefers PATH then USERPROFILE and ignores shims", {
+	skip: process.platform !== "win32",
+}, () => {
+	const bin = makeDir("CLI tools");
+	const home = makeDir("home");
+	const local = path.join(makeDir("home", ".local", "bin"), "agy.exe");
+	const env = { Path: bin, USERPROFILE: home };
+	writeFileSync(path.join(bin, "agy.cmd"), "");
+	assert.throws(() => resolveAgyBinary(env), /\.exe/);
+	writeFileSync(local, "");
+	assert.equal(resolveAgyBinary(env), local);
+	const first = path.join(bin, "agy.exe");
+	writeFileSync(first, "");
+	assert.equal(resolveAgyBinary(env), first);
 });

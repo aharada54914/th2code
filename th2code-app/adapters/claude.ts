@@ -1,3 +1,4 @@
+import { claudeAccount, observeClaudeQuota } from "./claude-quota.ts";
 import { detached, ownGroup, ownedCommand } from "./process-group.ts";
 import { tokenSum } from "./usage.ts";
 import { spawn } from "node:child_process";
@@ -264,6 +265,11 @@ export function createClaude(deps: { spawn: Spawn }): Adapter {
 				throw new Error("Claude の指定 effort は利用できません");
 			c.signal.throwIfAborted();
 
+			const account =
+				!c.key && job.target.connectionId === "claude-code"
+					? claudeAccount(c.env)
+					: undefined;
+			let quotaUpdate: Promise<void> | undefined;
 			const texts: string[] = [];
 			const seen: { final?: Final; tokens?: number } = {};
 
@@ -291,7 +297,13 @@ export function createClaude(deps: { spawn: Spawn }): Adapter {
 						);
 						return;
 					}
-					if (
+					if (message.type === "rate_limit_event" && account) {
+						const info = message.rate_limit_info;
+						const now = Date.now();
+						quotaUpdate = account.then((id) => {
+							if (id) observeClaudeQuota(id, info, now, model);
+						});
+					} else if (
 						message.type === "assistant" &&
 						isRecord(message.message) &&
 						Array.isArray(message.message.content)
@@ -339,6 +351,7 @@ export function createClaude(deps: { spawn: Spawn }): Adapter {
 				},
 			);
 
+			if (quotaUpdate) await quotaUpdate;
 			const tail = outcome.stderr.trim().slice(-300);
 			const final = seen.final;
 			if (!final) {

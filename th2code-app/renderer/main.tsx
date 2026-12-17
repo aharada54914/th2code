@@ -93,7 +93,7 @@ function RoutingReport({ report }: { report: NonNullable<State["routing"]> }) {
         </tbody>
       </table>
       <small className="muted">
-        許可した候補: {report.pool.map((p) => `${p.connectionId} / ${p.modelId}（${p.quota === 0 ? "残量 0%・除外" : quotaText(p.quota)}）`).join("、")}
+        許可した候補: {report.pool.map((p) => `${p.connectionId} / ${p.modelId}（${quotaText(p.quota)}${p.quota !== undefined && p.quota < 10 ? "・除外" : ""}）`).join("、")}
       </small>
     </section>
   );
@@ -653,7 +653,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                   </div>
                   <div className="muted mono small">connectionId: {p}</div>
                   {p === "antigravity" && state?.agyRunnable && (
-                    <small>公式 CLI がファイルや端末を操作できるため、信頼できるプロジェクトで使用してください。</small>
+                    <small>公式 CLI の標準権限（default）で実行します。ファイルや端末を操作できるため、信頼できるプロジェクトで使用してください。</small>
                   )}
                   <div className="muted small">
                     モデル {models.length} 件
@@ -900,7 +900,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
                         <Button className="btn btn-ghost" disabled={!pool.length} onClick={()=>setPool([])}>選択をすべて解除</Button>
                         <span className="muted small">{pool.length} 件を許可</span>
                       </div>
-                      <small>親と各子の役割ごとに、依頼文と役割名だけを Google に送って難易度を判定します（ファイル名は送りません）。0.3 未満は低（Luna・Hydrogen）、0.7 未満は中（Sonnet・Astra）、それ以上は高（Opus・Carbon・Astra）に適合する候補を選びます。残量 0% は除外、20% 未満は温存して他を優先、残量不明も候補に含み、同条件なら既知残量を優先します。直近の失敗率が高い候補は後回しにします。effort は公式に提示された値のみ送ります。選択は開始時に解除されます。</small>
+                      <small>親と各子の役割ごとに、依頼文と役割名だけを Google に送って難易度を判定します（ファイル名は送りません）。0.3 未満は低（Luna・Hydrogen）、0.7 未満は中（Sonnet・Astra）、それ以上は高（Opus・Carbon・Astra）に適合する候補を選びます。残量が 10% 未満の候補は除外します。10% 以上 20% 未満は低（low）、20% 以上 50% 未満は中（medium）を上限とします。残量が分かる候補を不明な候補より先に選びます。直近の失敗率が高い候補は後回しにします。effort は公式に提示された値のみ送ります。選択は開始時に解除されます。</small>
                     </fieldset>;
                   })()}
                   {!autoOn && <>

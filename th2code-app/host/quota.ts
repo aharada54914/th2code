@@ -2,12 +2,13 @@ import { cliEnvironment } from "./engine.ts";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolveAgyBinary } from "../adapters/agy-binary.ts";
+import { claudeQuotas } from "../adapters/claude-quota.ts";
 import { joinCodex } from "../adapters/codex.ts";
 import { detached, ownGroup, ownedCommand } from "../adapters/process-group.ts";
 import type { Target } from "../contract.ts";
 
 // Quotas come only from the official CLIs' own reports. Providers without one
-// (Claude Code, Gemini API) and anything unparseable stay unknown (absent).
+// (Gemini API) and anything unparseable stay unknown (absent).
 const TIMEOUT_MS = 15_000;
 const MAX_OUTPUT = 1_048_576;
 
@@ -204,9 +205,36 @@ const codexOff = [
 	"skill_mcp_dependency_install",
 ];
 
-function limitPercent(limit: unknown): number | undefined {
-	if (!isRecord(limit)) return undefined;
-	const used: number[] = [];
+function controlPercent(limit: Json): number | undefined {
+	const reached = limit.rateLimitReachedType;
+	if (
+		limit.spendControlReached === true ||
+		(typeof reached === "string" &&
+			[
+				"rate_limit_reached",
+				"workspace_owner_credits_depleted",
+				"workspace_member_credits_depleted",
+				"workspace_owner_usage_limit_reached",
+				"workspace_member_usage_limit_reached",
+			].includes(reached))
+	)
+		return 0;
+	const cap = limit.individualLimit;
+	if (
+		isRecord(cap) &&
+		typeof cap.limit === "string" &&
+		/^\d+(?:\.\d+)?$/.test(cap.limit) &&
+		typeof cap.remainingPercent === "number" &&
+		cap.remainingPercent >= 0 &&
+		cap.remainingPercent <= 100
+	)
+		return cap.remainingPercent;
+}
+
+function limitPercent(limit: Json) {
+	const control = controlPercent(limit);
+	if (control === 0) return 0;
+	const remaining = control === undefined ? [] : [control];
 	for (const w of [limit.primary, limit.secondary]) {
 		if (w === null || w === undefined) continue;
 		if (
@@ -215,19 +243,28 @@ function limitPercent(limit: unknown): number | undefined {
 			!Number.isFinite(w.usedPercent)
 		)
 			return undefined;
-		used.push(w.usedPercent);
+		remaining.push(clamp(100 - w.usedPercent));
 	}
-	return used.length ? clamp(100 - Math.max(...used)) : undefined;
+	return remaining.length ? Math.min(...remaining) : undefined;
 }
 
 export function codexPercent(result: Json, modelId: string) {
+	if (result.ordinaryUsageAllowed === false) return 0;
+	const fallback = isRecord(result.rateLimits) ? result.rateLimits : undefined;
+	const applicable = fallback && (fallback.normalModelSlug == null || fallback.normalModelSlug === modelId)
+		? fallback
+		: undefined;
+	const control = applicable && controlPercent(applicable);
+	if (control === 0) return 0;
 	const byId = isRecord(result.rateLimitsByLimitId)
 		? Object.values(result.rateLimitsByLimitId).filter(
-				(l) => isRecord(l) && l.normalModelSlug === modelId,
+				(l): l is Json => isRecord(l) && l.normalModelSlug === modelId,
 			)
 		: [];
 	if (byId.length > 1) return undefined;
-	return limitPercent(byId[0] ?? result.rateLimits);
+	if (!byId.length) return applicable && limitPercent(applicable);
+	const percent = limitPercent(byId[0]);
+	return percent === undefined ? undefined : Math.min(percent, control ?? 100);
 }
 
 function readCodex(env: NodeJS.ProcessEnv, signal: AbortSignal) {
@@ -274,15 +311,21 @@ export async function readQuotas(
 	const env = cliEnvironment();
 	const agyTargets = targets.filter((t) => t.provider === "antigravity");
 	const codexTargets = targets.filter((t) => t.provider === "codex");
+	const claudeTargets = targets.filter(
+		(t) => t.provider === "claude-code" && t.connectionId === "claude-code",
+	);
 	const [agy, codex] = await Promise.allSettled([
 		agyTargets.length ? readAgy(env, signal) : undefined,
 		codexTargets.length ? readCodex(env, signal) : undefined,
 	]);
 	signal.throwIfAborted();
+	const claude = claudeTargets.length ? await claudeQuotas(env) : undefined;
+	signal.throwIfAborted();
 	const out: Record<string, number> = {};
 	const put = (t: Target, p: number | undefined) => {
 		if (p !== undefined) out[t.connectionId + "/" + t.modelId] = p;
 	};
+	for (const t of claudeTargets) put(t, claude?.(t.modelId));
 	if (agy.status === "fulfilled" && agy.value)
 		for (const t of agyTargets) put(t, agyPercent(agy.value, t.modelId));
 	if (codex.status === "fulfilled" && codex.value)

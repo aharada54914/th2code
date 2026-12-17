@@ -276,11 +276,24 @@ export function windowsExe(
 	if (absolute(command) && /\.exe$/i.test(command) && isFile(command))
 		return command;
 	if (/^[a-z0-9_-]+$/i.test(command)) {
-		for (const entry of (env.PATH ?? env.Path ?? "").split(";")) {
+		const dirs = (env.PATH ?? env.Path ?? "").split(";");
+		const home = env.USERPROFILE || env.HOME;
+		if (home && absolute(home) && ["agy", "codex", "claude"].includes(command)) {
+			dirs.push(win32.join(home, ".local", "bin"));
+			if (command === "codex") dirs.push(win32.join(home, ".codex", "bin"));
+		}
+		for (const entry of dirs) {
 			const dir = entry.replace(/^"([^"]+)"$/, "$1");
 			if (!absolute(dir)) continue;
 			const p = win32.join(dir, command + ".exe");
 			if (isFile(p)) return p;
+		}
+		if (command === "codex" && env.APPDATA && absolute(env.APPDATA)) {
+			const modules = win32.join(env.APPDATA, "npm", "node_modules", "@openai", "codex");
+			for (const root of [win32.join(modules, "node_modules", "@openai", "codex-win32-x64"), modules]) {
+				const exe = win32.join(root, "vendor", "x86_64-pc-windows-msvc", "codex", "codex.exe");
+				if (isFile(exe)) return exe;
+			}
 		}
 	}
 	throw Error("Windows の CLI にはローカルの .exe が必要です");
