@@ -339,14 +339,19 @@ for (const [key, output] of Object.entries(outputs)) {
 const html = read("index.html");
 const policy =
   "default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:";
-const head = html.replace(/<!--[\s\S]*?-->/g, "").split(/<\/head>/i)[0];
-if (
-  !head.includes(`<meta http-equiv="Content-Security-Policy" content="${policy}">`) ||
-  (html.match(/http-equiv/gi) ?? []).length !== 1 ||
-  !html.includes('src="./app.js"') ||
-  !html.includes('href="./app.css"')
-)
-  fail("CSP or entry", "index.html");
+// Match the complete generated shell without reconstructing markup across comments.
+const expectedHtml = `<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>th2code</title><link rel="stylesheet" href="./app.css">
+</head><body><div id="root"></div><script type="module" src="./app.js"></script></body></html>
+`;
+const validPolicy = (html) => html === expectedHtml;
+assert.ok(!validPolicy(expectedHtml.replace("http-equiv", "http<!-- -->-equiv")));
+assert.ok(!validPolicy(expectedHtml.replace("<head>", "<head><!--")));
+if (!validPolicy(html)) fail("CSP or entry", "index.html");
 scan("index.html", html);
 const workers = new Map();
 for (const [key, path] of files) {

@@ -15,9 +15,9 @@ assert(
   "Usage: node web-port/check-threads.mjs <--staged | packaged executable>",
 );
 const staged = process.argv[2] === "--staged";
-const executablePath = staged ? undefined : realpathSync(process.argv[2]);
+const executablePath = staged ? undefined : realpathSync.native(process.argv[2]);
 if (executablePath) accessSync(executablePath, constants.X_OK);
-const home = realpathSync(mkdtempSync(join(tmpdir(), "th2-thread-")));
+const home = realpathSync.native(mkdtempSync(join(tmpdir(), "th2-thread-")));
 const profile = join(home, "profile");
 const project = join(home, "fixture-project");
 const id = "d5c79282-22c3-4e38-a682-ab1210139b0a";

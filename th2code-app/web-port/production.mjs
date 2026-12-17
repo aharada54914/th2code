@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { assertFinalCsp } from "./final-csp.mjs";
 
 const { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } = NodeFS;
 const { join, resolve } = NodePath;
@@ -26,6 +27,7 @@ const html = readFileSync("dist/index.html", "utf8")
     "img-src data:;",
     "img-src data: blob:; font-src data:; media-src blob:; worker-src blob:;",
   );
+assertFinalCsp(html);
 writeFileSync(join(dist, "index.html"), html);
 copyFileSync("THIRD-PARTY.txt", join(app, "THIRD-PARTY.txt"));
 

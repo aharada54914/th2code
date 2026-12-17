@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import electron from "electron";
+import { assertFinalCsp } from "./final-csp.mjs";
 
 const { spawn } = NodeChildProcess;
 const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = NodeFS;
@@ -37,6 +38,7 @@ const html = readFileSync("dist/index.html", "utf8")
     "img-src data:;",
     "img-src data: blob:; font-src data:; media-src blob:; worker-src blob:;",
   );
+assertFinalCsp(html);
 writeFileSync(join(dir, "index.html"), html);
 
 // Only the HTML, CSS and JS are readable by the sandboxed renderer.
