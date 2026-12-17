@@ -1,0 +1,111 @@
+name: th2code security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  th2code-app:
+    if: github.repository == 'aharada54914/th2code'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: th2code-app
+    env:
+      NPM_CONFIG_IGNORE_SCRIPTS: "true"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm run lint
+      - if: always()
+        run: npm audit --include=dev --audit-level=high
+
+  gitleaks:
+    if: github.repository == 'aharada54914/th2code'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify and run Gitleaks
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after || github.sha }}
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXXXX")"
+          curl -fsSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+
+          # Keep rules and exclusions outside the checkout.
+          printf '[extend]\nuseDefault = true\n' > rules.toml
+          touch empty.ignore
+          flags=(--redact=100 --no-banner --config "$PWD/rules.toml" --gitleaks-ignore-path "$PWD/empty.ignore" --ignore-gitleaks-allow)
+          has_base() {
+            [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]] &&
+              git -C "$GITHUB_WORKSPACE" cat-file -e "$BASE^{commit}"
+          }
+          is_ancestor() {
+            git -C "$GITHUB_WORKSPACE" merge-base --is-ancestor "$BASE" "$HEAD_SHA"
+          }
+
+          status=0
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            # Inherited fixtures and translations trigger legacy matches. Scan the entire
+            # app tree and all repo changes since adoption, without excluding any paths.
+            BASE=b7930251c0ae5a1dac6da5ae0e7900593df266f2
+            if ! has_base || ! is_ancestor; then
+              exec ./gitleaks dir "${flags[@]}" "$GITHUB_WORKSPACE"
+            fi
+            ./gitleaks dir "${flags[@]}" "$GITHUB_WORKSPACE/th2code-app" || status=$?
+          elif ! has_base; then
+            exec ./gitleaks dir "${flags[@]}" "$GITHUB_WORKSPACE"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]] && ! is_ancestor; then
+            # After a force push, also retain the range scan for transient secrets.
+            ./gitleaks dir "${flags[@]}" "$GITHUB_WORKSPACE" || status=$?
+          fi
+          ./gitleaks git "${flags[@]}" --log-opts="--full-history --diff-merges=first-parent $BASE..$HEAD_SHA" "$GITHUB_WORKSPACE"
+          exit "$status"
+
+  codeql:
+    if: github.repository == 'aharada54914/th2code'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python, c-cpp]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths:
+              - th2code-app
+              - apps/web/src
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: "/language:${{ matrix.language }}"
