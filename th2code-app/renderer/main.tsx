@@ -257,6 +257,16 @@ const PRESETS: Preset[] = [
 /* 小さなユーティリティ                                                */
 /* ------------------------------------------------------------------ */
 
+function focusField(id: string, block: ScrollLogicalPosition = "center") {
+  const field = document.getElementById(id) ??
+    (id.startsWith("probe-") ? document.getElementById("pane-connections") : null);
+  if (field?.parentElement instanceof HTMLDetailsElement) field.parentElement.open = true;
+  field?.focus();
+  field?.scrollIntoView({ block });
+}
+
+const connectionFailure = /接続を確認|接続失敗|接続できません|ログイン|認証|unauthorized|invalid api key/i;
+
 function messageOf(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === "string") return e;
@@ -329,9 +339,9 @@ function useIme() {
       },
     },
     isSubmit(e: KeyboardEvent, withModifier: boolean): boolean {
-      if (e.key !== "Enter") return false;
+      if (e.key !== "Enter" || e.repeat || e.altKey || e.shiftKey || e.defaultPrevented) return false;
       if (composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return false;
-      return withModifier ? e.metaKey || e.ctrlKey : !e.shiftKey;
+      return withModifier ? e.metaKey !== e.ctrlKey : !e.metaKey && !e.ctrlKey;
     },
   };
 }
@@ -349,7 +359,7 @@ function getBridge(): Bridge {
 function App({ initialDraft }: { initialDraft: Draft }) {
   const [state, setState] = useState<State | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ message: string; field?: string } | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const inflight = useRef(new Set<string>());
@@ -382,7 +392,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
   const followIme = useIme();
 
   /* ---- コマンド送信（同一キーの二重実行を拒否） ---- */
-  const run = useCallback(async (key: string, cmd: Command): Promise<boolean> => {
+  const run = useCallback(async (key: string, cmd: Command, connectionId?: string): Promise<boolean> => {
     if (inflight.current.has(key)) return false;
     inflight.current.add(key);
     setBusy(new Set(inflight.current));
@@ -393,7 +403,10 @@ function App({ initialDraft }: { initialDraft: Draft }) {
       setUpdatedAt(Date.now());
       return true;
     } catch (e) {
-      setActionError(messageOf(e));
+      const message = messageOf(e);
+      const field = /予算|トークン上限/.test(message) ? "budget"
+        : connectionFailure.test(message) ? (connectionId ? `probe-${connectionId}` : "pane-connections") : undefined;
+      setActionError({ message, field });
       return false;
     } finally {
       inflight.current.delete(key);
@@ -473,7 +486,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
           }),
         }));
       }).catch(() => {
-        if (!cancelled) setActionError("保存したモデルを確認できません。選び直してください。");
+        if (!cancelled) setActionError({ message: "保存したモデルを確認できません。選び直してください。" });
       });
     }
     return () => { cancelled = true; };
@@ -591,16 +604,22 @@ function App({ initialDraft }: { initialDraft: Draft }) {
     const text = followText.trim();
     if (!session || text === "") return;
     if (typeof budget === "string") {
-      setActionError(budget);
+      setActionError({ message: budget, field: "budget" });
       return;
     }
     const agent = selectedAgent ?? 0;
-    const ok = await run(`follow:${session.id}:${agent}`, { type: "follow", budget, sessionId: session.id, agent, text });
+    const ok = await run(`follow:${session.id}:${agent}`, { type: "follow", budget, sessionId: session.id, agent, text }, session.members[agent]?.target.connectionId);
     if (ok) setFollowText("");
   };
 
   const forgeOn = !!state && state.forge !== "無効";
-  const error = actionError ?? pollError;
+  const error = actionError?.message ?? pollError;
+  const recoveryField = actionError?.field;
+  const failure = session?.status === "failed"
+    ? state?.events.findLast(e => e.sessionId === session.id &&
+        (e.kind === "failed" || e.kind === "error") && connectionFailure.test(e.text))
+    : undefined;
+  const failedConnection = failure && session?.members[failure.agent]?.target.connectionId;
   const connected = state !== null && pollError === null;
 
   /* ---- 描画 ---- */
@@ -637,6 +656,11 @@ function App({ initialDraft }: { initialDraft: Draft }) {
       {error !== null && (
         <div className="banner banner-error" role="alert">
           <span>{error}</span>
+          {recoveryField && (
+            <Button className="btn" onClick={() => focusField(recoveryField)}>
+              {recoveryField === "budget" ? "予算を見直す" : "接続欄へ"}
+            </Button>
+          )}
           <Button className="btn btn-ghost" onClick={() => setActionError(null)} hidden={actionError === null}>
             閉じる
           </Button>
@@ -647,7 +671,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
         {/* ---------- 左: 接続 ---------- */}
         <section className="pane" aria-labelledby="pane-connections">
           <div className="pane-head">
-            <h2 id="pane-connections">プロバイダー接続</h2>
+            <h2 id="pane-connections" tabIndex={-1}>プロバイダー接続</h2>
           </div>
           <div className="pane-body stack">
             {connections.map((p) => {
@@ -963,10 +987,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
             <div id="start-guide" role="status" className={cn("guide", attempted && problem && "invalid")}>
               {problem ? (
                 <button type="button" onClick={() => {
-                  const field = document.getElementById(problem.id);
-                  if (field?.parentElement instanceof HTMLDetailsElement) field.parentElement.open = true;
-                  field?.focus();
-                  field?.scrollIntoView({ block: "center" });
+                  focusField(problem.id);
                 }}>
                   {attempted && "要確認　"}{problem.message}
                 </button>
@@ -983,9 +1004,27 @@ function App({ initialDraft }: { initialDraft: Draft }) {
 
         {/* ---------- 右: 実行 ---------- */}
         <section className="pane" aria-labelledby="pane-run">
-          <div className="pane-head">
+          <div className="pane-head run-head">
             <h2 id="pane-run">実行</h2>
-            <span className="muted">{sessions.length} セッション</span>
+            {state?.asks.length ? (
+              <Button className="btn btn-sm" onClick={() => focusField("approval-list", "start")}>
+                承認待ち {state.asks.length}件
+              </Button>
+            ) : session?.status === "failed" ? (
+              <Badge className="badge status-failed">失敗</Badge>
+            ) : <span className="muted">{sessions.length} セッション</span>}
+            {session && !TERMINAL.has(session.status) && (
+              <Button className="btn btn-danger btn-sm" title={session.task} aria-description={session.task}
+                disabled={busy.has(`stop:${session.id}:0`)}
+                onClick={() => void run(`stop:${session.id}:0`, { type: "stop", sessionId: session.id, agent: 0 })}>
+                全体を停止
+              </Button>
+            )}
+            {session?.status === "failed" && (
+              <Button className="btn btn-sm" onClick={() => focusField(failedConnection ? `probe-${failedConnection}` : "task")}>
+                {failedConnection ? "接続欄へ" : "依頼欄へ戻る"}
+              </Button>
+            )}
           </div>
           <div className="pane-body stack">
             {pcActive && <Button className="btn btn-danger" onClick={()=>void run("stopDesktop",{type:"stopDesktop"})}>PC操作を停止</Button>}
@@ -1126,7 +1165,7 @@ function ApprovalList(props: {
 }) {
   return (
     <section
-      className="approvals"
+      className="approvals" id="approval-list" tabIndex={-1}
       aria-label="承認待ち"
       aria-live="polite"
       aria-relevant="additions"
@@ -1216,15 +1255,6 @@ function SessionView(props: {
             {truncate(session.project, 36)}
           </span>
         </div>
-        {active && (
-          <Button
-            className="btn btn-danger"
-            disabled={props.busy.has(`stop:${session.id}:0`)}
-            onClick={() => props.onStop(0)}
-          >
-            全体を停止
-          </Button>
-        )}
       </div>
 
       <div className="tabs" role="tablist" aria-label="エージェント">

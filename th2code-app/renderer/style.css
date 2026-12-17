@@ -106,6 +106,9 @@ button, select, input, textarea { font: inherit; color: inherit; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.run-head { align-items: center; flex-wrap: wrap; }
+.banner-error > button { flex: none; }
+#pane-connections:focus, .approvals:focus { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pane-head h2 { font-size: 14px; }
 .pane-head .muted { font-size: 11px; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
@@ -269,6 +272,11 @@ select[aria-invalid="true"] { border-color: var(--bad); }
 .approvals { display: flex; flex-direction: column; gap: 8px; }
 .approval { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); background: var(--warn-soft); }
 .approval-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+@media (max-width: 1100px) {
+  .approval { padding: 6px 8px; }
+  .approval-head { gap: 4px; }
+  .approval-head .muted { flex: 1 1 140px; }
+}
 .approval-text { white-space: pre-wrap; word-break: break-word; margin: 4px 0 8px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

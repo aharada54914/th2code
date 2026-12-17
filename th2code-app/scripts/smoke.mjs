@@ -96,6 +96,29 @@ const legacyRows = history
 old.close();
 const snapshot = history ? readFileSync(dbFile) : null;
 let rollback = false;
+async function checkScreens(page, controls) {
+	for (const [width, height] of [[1370, 880], [760, 560]]) {
+		await page.setViewportSize({ width, height });
+		for (const colorScheme of ["light", "dark"]) {
+			await page.emulateMedia({ colorScheme });
+			if (approvals) {
+				await page.locator(".log").scrollIntoViewIfNeeded();
+				await page.getByRole("button", { name: /承認待ち 2件/ }).press("Enter");
+				assert.equal(await page.locator("#approval-list:focus").count(), 1);
+			}
+			await page.screenshot({ path: out + mode + "-" + width + "-" + colorScheme + ".png" });
+			for (const control of controls) {
+				const visible = await control.evaluate(el => {
+					const { left, top, right, bottom } = el.getBoundingClientRect();
+					return [left + 5, right - 5].every(x =>
+						[top + 5, bottom - 5].every(y => el.contains(document.elementFromPoint(x, y))));
+				});
+				assert.ok(visible, width + " " + await control.innerText());
+			}
+		}
+	}
+}
+
 async function launch(again) {
 	let control = null;
 	const log = join(home, "control-" + Number(again) + ".json");
@@ -187,6 +210,9 @@ async function launch(again) {
 			await input.dispatchEvent("compositionstart");
 			await input.press("Control+Enter");
 			await input.dispatchEvent("compositionend");
+			await input.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, repeat: true });
+			await input.dispatchEvent("keydown", { key: "Enter", metaKey: true, keyCode: 229 });
+			await input.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, shiftKey: true });
 			assert.equal(await page.getByRole("tab").count(), 0);
 			if (budget) {
 				await page.getByLabel("依頼ごとの予算").click();
@@ -198,6 +224,8 @@ async function launch(again) {
 					.first()
 					.waitFor({ timeout: 5000 });
 				assert.equal(await page.getByRole("tab").count(), 0);
+				await page.getByText("予算を見直す").press("Enter");
+				assert.equal(await page.locator("#budget:focus").count(), 1);
 				await page.getByLabel("実行回数", { exact: true }).fill("5");
 				await page.getByLabel("合計時間（秒）").fill("3600");
 				await page.getByLabel("合計ターン数", { exact: true }).fill("5");
@@ -218,7 +246,8 @@ async function launch(again) {
 				assert.equal(await region.getAttribute("aria-live"), "polite");
 				assert.equal(await region.getByRole("article").count(), 0);
 			}
-			await page.getByText("この担当で実行開始").click();
+			if (fault) await input.press("Control+Enter");
+			else await page.getByText("この担当で実行開始").click();
 		}
 		if (approvals && !again) {
 			const cards = page.locator("article.approval");
@@ -247,6 +276,11 @@ async function launch(again) {
 			}
 			const implement = await checkActions("#1 実装", "実装の変更");
 			const test = await checkActions("#2 テスト", "試験の変更");
+			if (!stopping) {
+				const jump = page.getByRole("button", { name: /承認待ち 2件/ });
+				const stop = page.getByRole("button", { name: "全体を停止" });
+				await checkScreens(page, [jump, stop, implement, first.getByText("拒否")]);
+			}
 			const state = () =>
 				page.evaluate(() => window.th2.send({ type: "state" }));
 			const { asks } = await state();
@@ -328,6 +362,28 @@ async function launch(again) {
 				.first()
 				.waitFor();
 		} else if (fault) {
+			const back = page.getByText("依頼欄へ戻る");
+			await back.waitFor();
+			if (!again) {
+				await checkScreens(page, [back]);
+				await back.press("Enter");
+				assert.equal(await page.locator("#task:focus").count(), 1);
+			} else {
+				const follow = page.getByPlaceholder(/このテストの目的/);
+				await follow.fill("追加質問");
+				await follow.dispatchEvent("compositionstart");
+				await follow.press("Enter");
+				await follow.dispatchEvent("compositionend");
+				await follow.press("Shift+Enter");
+				await follow.press("Control+Enter");
+				await follow.dispatchEvent("keydown", { key: "Enter", repeat: true });
+				await follow.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+				assert.equal(await page.locator(".banner-error").count(), 0);
+				await follow.press("Enter");
+				await page.getByText("接続欄へ").press("Enter");
+				assert.equal(await page.locator("#probe-codex:focus").count(), 1);
+				assert.equal(await follow.inputValue(), "追加質問");
+			}
 			await page
 				.getByText(/統合テスト失敗/)
 				.first()
