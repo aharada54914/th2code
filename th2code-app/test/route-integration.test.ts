@@ -80,12 +80,9 @@ for (const [name, provider, leadP, childP] of [
     });
     assert.equal(store.sessions()[0].status, "succeeded");
     assert.ok(jobs.some((j) => j.target.provider === provider && j.target.effort === "medium"));
-    // プールを渡さなければ engine は Claude/agy の medium を拒否する。
     const bare = harness(supported);
-    await assert.rejects(
-      bare.engine.execute("", "x", routed.team, undefined, { accepted: [], media: [] }),
-      /medium/,
-    );
+    await bare.engine.execute("", "x", routed.team, undefined, { accepted: [], media: [] });
+    assert.equal(bare.store.sessions()[0].status, "succeeded");
   });
 
 test("auto の相談後は親が元の依頼の指定形式だけで最終回答する", async () => {

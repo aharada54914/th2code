@@ -154,7 +154,7 @@ export function teamModels(state: State) {
 
 export function levelsFor(state: State, target: Target) {
   const supported = state.efforts?.[target.connectionId as Connection]?.[target.modelId];
-  return manualEfforts(target.connectionId as Connection, supported);
+  return manualEfforts(supported);
 }
 
 const describe = (t: Target) => [t.connectionId, t.modelId, t.effort].filter(Boolean).join(" / ");

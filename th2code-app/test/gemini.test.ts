@@ -198,7 +198,15 @@ test("models filters to generateContent, strips models/ prefix, and avoids silen
     key: "conn-key-1",
     env: { GEMINI_API_KEY: "wrong-env-key" },
   });
+  const offered: Record<string, string[]> = {};
+  context.reportEfforts = (model, levels) => {
+    offered[model] = levels;
+  };
   const models = await adapter.models(context);
+  assert.deepEqual(offered, {
+    "gemini-3-pro-preview": ["low", "high"],
+    "gemini-3-flash-preview": ["minimal", "low", "medium", "high"],
+  });
   assert.deepEqual(keysSeen, ["conn-key-1"]);
   assert.deepEqual(models, ["gemini-3-pro-preview", "gemini-3-flash-preview"]);
 
@@ -792,21 +800,31 @@ test(
         onTool: async (name, args) => `sdk-tool:${name}:${JSON.stringify(args)}`,
       });
 
+      const levels: Record<string, string[]> = {};
+      harness.context.reportEfforts = (id, values) => {
+        levels[id] = values;
+      };
       const listed = await gemini.models(harness.context);
+      assert.deepEqual(levels, { "gemini-3-pro-preview": ["low", "high"] });
+      const target = {
+        provider: "gemini-api",
+        connectionId: "gemini-secondary",
+        modelId: "gemini-3-pro-preview",
+      } as const;
+      await assert.rejects(
+        gemini.run(makeJob({ target: { ...target, effort: "medium" } }), harness.context),
+        /推論レベル/,
+      );
       assert.deepEqual(listed, ["gemini-3-pro-preview"]);
       assert.equal(seenRequests[0]?.apiKey, "sdk-boundary-key");
       assert.match(seenRequests[0]?.url ?? "", /^https:\/\/generativelanguage\.googleapis\.com\//);
 
       const runOut = await gemini.run(
-        makeJob({
-          target: {
-            provider: "gemini-api",
-            connectionId: "g1",
-            modelId: "gemini-3-pro-preview",
-          },
-        }),
+        makeJob({ target: { ...target, effort: "high" } }),
         harness.context,
       );
+      for (const req of seenRequests.slice(1))
+        assert.equal(JSON.parse(req.body).generationConfig.thinkingConfig.thinkingLevel, "HIGH");
       assert.equal(runOut, '{"files":{},"summary":"ok"}');
       assert.equal(seenRequests.length, 3);
       assert.match(

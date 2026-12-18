@@ -32,14 +32,11 @@ const effortTarget = targetSchema
   .refine(
     (t) =>
       t.effort === undefined ||
-      ["low", "medium", "high"].includes(t.effort) ||
-      (t.provider === "codex" && t.connectionId === "codex"),
-    { path: ["effort"], message: "追加の推論レベルは Codex 専用です" },
+      t.connectionId === t.provider ||
+      (t.provider === "gemini-api" && t.connectionId === "gemini-secondary"),
+    { path: ["effort"], message: "推論レベルの接続先が一致しません" },
   );
 type EffortTarget = z.infer<typeof effortTarget>;
-const mediumMessage = "medium は Codex 専用です";
-const codexMedium = (t: EffortTarget) =>
-  t.effort !== "medium" || (t.provider === "codex" && t.connectionId === "codex");
 const teamOf = <T extends z.ZodType<EffortTarget>>(target: T) =>
   z
     .array(
@@ -52,12 +49,7 @@ const teamOf = <T extends z.ZodType<EffortTarget>>(target: T) =>
     )
     .min(1)
     .max(4);
-/** IPC: 利用者が明示指定する medium は Codex 接続だけ。 */
-export const members = teamOf(
-  effortTarget.refine(codexMedium, { path: ["effort"], message: mediumMessage }),
-);
-/** ホスト内部: medium の可否は perform が自動選択の根拠と合わせて判定する。 */
-const internalMembers = teamOf(effortTarget);
+export const members = teamOf(effortTarget);
 const routeKey = (t: { connectionId: string; modelId: string }) => t.connectionId + "/" + t.modelId;
 /** 利用者がこの要求に限って承認した自動選択の候補。 */
 export const autoPool = z
@@ -68,8 +60,8 @@ export const autoPool = z
     message: "自動選択の候補が重複しています",
   });
 const autoMediumProviders: readonly Provider[] = ["claude-code", "antigravity"];
-/** 自動選択記録の正規形。キー順を固定して比較する。 */
-const autoRecord = (t: EffortTarget) =>
+/** 推論レベル選択記録の正規形。キー順を固定して比較する。 */
+const effortRecord = (t: EffortTarget) =>
   JSON.stringify({
     provider: t.provider,
     connectionId: t.connectionId,
@@ -256,12 +248,8 @@ export class Engine {
     this.adapters = adapters;
     this.advertised = advertised;
   }
-  /**
-   * Codex 以外の medium は、承認済みプールから自動選択された各メンバー（親・子）で、
-   * 公式応答が medium を提示している場合だけ許可する。追加質問では
-   * そのメンバー自身の自動選択記録だけを根拠にする。
-   */
-  private checkMedium(
+  /** 手動と自動の選択記録を区別し、追加質問でも本人のモデルと現在の提示値を照合する。 */
+  private checkEfforts(
     sessionId: string | undefined,
     team: Member[],
     running: number[],
@@ -270,25 +258,32 @@ export class Engine {
     const recorded = sessionId
       ? new Set(
           this.store.db
-            .prepare("SELECT agent,text FROM events WHERE sessionId=? AND kind='auto'")
+            .prepare(
+              "SELECT agent,text FROM events WHERE sessionId=? AND kind IN ('auto','manual')",
+            )
             .all(sessionId)
             .map((r) => Number(r.agent) + ":" + String(r.text)),
         )
       : undefined;
     const validPool = pool && autoPool.safeParse(pool).success ? pool : [];
+    const selections: number[] = [];
     team.forEach(({ target }, i) => {
-      if (codexMedium(target)) return;
-      const selected =
-        autoMediumProviders.includes(target.provider) &&
-        target.connectionId === target.provider &&
-        (recorded
-          ? recorded.has(i + ":" + autoRecord(target))
-          : validPool.some(
-              (t) => t.provider === target.provider && routeKey(t) === routeKey(target),
-            ));
-      if (!selected || (running.includes(i) && !this.advertised({ ...target }).includes("medium")))
-        throw Error(mediumMessage + "（自動選択で公式提示された場合を除く）");
+      const { effort, provider } = target;
+      if (!effort || provider === "codex") return;
+      if (running.includes(i) && !this.advertised({ ...target }).includes(effort))
+        throw Error(effort + " はこのモデルで利用できません");
+      if (effort !== "medium") return;
+      if (
+        recorded
+          ? !recorded.has(i + ":" + effortRecord(target))
+          : pool !== undefined &&
+            (!autoMediumProviders.includes(provider) ||
+              !validPool.some((t) => t.provider === provider && routeKey(t) === routeKey(target)))
+      )
+        throw Error("medium の選択記録または自動選択の候補を確認してください");
+      selections.push(i);
     });
+    return selections;
   }
   decideRetry(id: string, yes: boolean) {
     const p = this.retries.get(id);
@@ -381,19 +376,14 @@ export class Engine {
     rejectSecret(JSON.stringify({ project, task, team, follow }));
     const id = follow?.id ?? randomUUID(),
       s: Session = { id, project, task, members: team, status: "running" };
-    const [lead, ...children] = internalMembers.parse(team);
+    const [lead, ...children] = members.parse(team);
     for (const { target } of team) assertRoute(target.provider, target.connectionId);
-    this.checkMedium(
+    const selectedMedium = this.checkEfforts(
       follow?.id,
       team,
       follow ? [follow.agent] : team.map((_, i) => i),
       extra?.auto,
     );
-    const autoSelected = follow
-      ? []
-      : team.flatMap(({ target }, i) =>
-          !codexMedium(target) && autoMediumProviders.includes(target.provider) ? [i] : [],
-        );
     if (lead.role !== "lead" || children.some((m) => m.role === "lead"))
       throw Error("担当の割り当てを確認してください");
     const budget = new RequestBudget(limits);
@@ -420,8 +410,9 @@ export class Engine {
     const db = this.store;
     if (!follow) db.open(s);
     const event = (i: number, k: string, t: string) => db.event(id, i, k, t);
-    // 追加質問で同じ自動選択 medium を再検証できるよう根拠を残す。
-    for (const i of autoSelected) event(i, "auto", autoRecord(team[i].target));
+    if (!follow)
+      for (const i of selectedMedium)
+        event(i, extra?.auto ? "auto" : "manual", effortRecord(team[i].target));
     const redact = (v: string) =>
       secrets.reduce((out, secret) => out.replaceAll(secret, "[secret]"), v);
     event(follow?.agent ?? 0, follow ? "follow" : "user", task);
@@ -469,6 +460,8 @@ export class Engine {
       else db.begin(id, runId, i, attempt);
       event(i, "running", target.connectionId + " / " + target.modelId + " · #" + attempt);
       const meter = budget.meter();
+      if (target.provider === "claude-code" && target.effort)
+        c.supportedEfforts = this.advertised(target);
       c.reserveTurn = () => {
         signal.throwIfAborted();
         event(i, "budget", budget.reserveTurn());

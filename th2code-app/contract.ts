@@ -178,7 +178,9 @@ export type Context = {
   emit: (text: string) => void;
   reserveTurn?: () => void;
   reportTokens?: (total: number) => void;
-  /** models() 中に公式応答が示したモデル別の対応 effort を報告する。 */
+  /** 実行するモデルの接続確認で得た候補。 */
+  supportedEfforts?: readonly string[];
+  /** models() 中にモデル別の対応 effort を報告する。 */
   reportEfforts?: (modelId: string, efforts: string[]) => void;
   invalidatePermission?: () => void;
   ask: (nativeId: string, text: string, options: string[]) => Promise<string>;

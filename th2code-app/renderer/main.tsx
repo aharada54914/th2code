@@ -744,7 +744,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
   const levelsFor = (m: DraftMember) =>
     m.provider === "antigravity" && !state?.agyRunnable
       ? []
-      : manualEfforts(m.provider, state?.efforts?.[m.provider]?.[m.modelId]);
+      : manualEfforts(state?.efforts?.[m.provider]?.[m.modelId]);
   const problem =
     validate(draft, state?.project ?? "", state?.models, connections) ??
     (typeof budget === "string"

@@ -51,14 +51,9 @@ test("IPC: decision.auto は 1..16 件の targetSchema、重複と light 併用�
   assert.throws(() => start({ auto: target("codex") }));
 });
 
-test("IPC: 明示 medium は引き続き Codex 接続だけ（auto 指定時も同じ）", () => {
-  assert.equal(start({ auto: [target("codex")] }, [lead(medium("codex"))]).type, "start");
-  for (const provider of providers.filter((p) => p !== "codex")) {
-    assert.throws(() => start({}, [lead(medium(provider))]), /medium は Codex 専用/);
-    assert.throws(
-      () => start({ auto: [target(provider)] }, [lead(medium(provider))]),
-      /medium は Codex 専用/,
-    );
+test("IPC: 各プロバイダーで手動の medium を受け付ける", () => {
+  for (const provider of providers) {
+    assert.equal(start({}, [lead(medium(provider))]).type, "start");
   }
 });
 
@@ -115,9 +110,9 @@ test("engine: 自動選択の根拠が欠けた medium は実行前に拒否", a
     assert.equal(jobs.length, 0);
     assert.equal(store.sessions().length, 0);
   };
-  // プール無し（明示指定扱い）
-  await reject([lead(medium("claude-code"))], undefined);
-  await reject([lead(medium("antigravity"))], undefined);
+  // 手動でも未提示なら拒否
+  await reject([lead(medium("claude-code"))], undefined, () => []);
+  await reject([lead(medium("antigravity"))], undefined, () => []);
   // プール外のモデル・接続
   await reject([lead(medium("claude-code"))], [target("claude-code", "other")]);
   await reject([lead(medium("antigravity"))], [target("claude-code")]);
@@ -149,6 +144,20 @@ test("engine: 自動選択の根拠が欠けた medium は実行前に拒否", a
   );
   assert.equal(jobs.length, 0);
 });
+
+for (const provider of ["claude-code", "antigravity", "gemini-api"] as const)
+  test("engine: " + provider + " の手動選択と追加質問では最新の提示を確認", async () => {
+    let offered = ["medium", "xhigh"];
+    const { engine, jobs, store } = harness(() => offered);
+    await engine.execute("", "task", [lead(medium(provider))]);
+    const id = store.sessions()[0].id;
+    await engine.follow("", id, 0, "next");
+    offered = ["xhigh"];
+    await assert.rejects(engine.follow("", id, 0, "next"), /medium/);
+    assert.equal(jobs.length, 2);
+    await engine.execute("", "task", [lead({ ...target(provider), effort: "xhigh" })]);
+    assert.equal(jobs[2].target.effort, "xhigh");
+  });
 
 test("engine: 明示 Codex medium はプール・公式提示の配線無しで従来どおり通る", async () => {
   const { engine, jobs, store } = harness();
@@ -271,4 +280,11 @@ test("Claude adapter: medium を --effort medium として CLI に渡し、契�
     /Claude では指定した推論レベルを利用できません/,
   );
   assert.equal(calls.length, 1);
+  for (const effort of ["xhigh", "max"]) {
+    assert.equal(
+      await createClaude({ spawn }).run(job(effort), { ...c, supportedEfforts: [effort] }),
+      "done",
+    );
+    assert.deepEqual(calls.at(-1)?.slice(-2), ["--effort", effort]);
+  }
 });

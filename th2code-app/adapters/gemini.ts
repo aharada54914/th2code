@@ -57,13 +57,33 @@ export type GeminiChunk = {
   }>;
 };
 
+// https://ai.google.dev/gemini-api/docs/thinking#thinking-levels
+// generateContent で thinkingLevel を指定できるモデルだけ。別名や未知の世代には推測で送らない。
+const standard = ["low", "medium", "high"];
+const minimal = ["minimal", ...standard];
+const extended = [...standard, "xhigh"];
+const thinkingLevels = new Map<string, string[]>([
+  ["gemini-4-carbon", standard],
+  ["gemini-4-neon", extended],
+  ["gemini-4-hydrogen", extended],
+  ["gemini-3.8-flash", standard],
+  ["gemini-3.6-flash", minimal],
+  ["gemini-3.5-flash-lite", minimal],
+  ["gemini-3.1-pro-preview", standard],
+  ["gemini-3.1-flash-lite", minimal],
+  ["gemini-3-flash-preview", minimal],
+  ["gemini-3-pro-preview", ["low", "high"]],
+  ["gemini-robotics-er-2-preview", minimal],
+]);
 export type GeminiModelInfo = {
+  thinking?: boolean;
   name?: string;
   supportedActions?: string[];
   supportedGenerationMethods?: string[];
 };
 
 export type GeminiGenerateRequest = {
+  thinkingLevel?: import("@google/genai").ThinkingLevel;
   model: string;
   contents: GeminiContent[];
   systemInstruction: string;
@@ -335,6 +355,7 @@ async function createSdkClient(apiKey: string): Promise<GeminiClient> {
         contents: req.contents,
         config: {
           systemInstruction: req.systemInstruction,
+          ...(req.thinkingLevel ? { thinkingConfig: { thinkingLevel: req.thinkingLevel } } : {}),
           tools: [{ functionDeclarations: sdkDeclarations }],
           abortSignal: req.abortSignal,
         },
@@ -362,7 +383,10 @@ export function createGeminiAdapter(options: GeminiAdapterOptions = {}): Adapter
           throwIfAborted(c.signal);
           if (!supportsGenerateContent(item)) continue;
           const id = normalizeModelId(item.name);
-          if (id.length > 0) seen.add(id);
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          const levels = thinkingLevels.get(id);
+          if (levels && item.thinking !== false) c.reportEfforts?.(id, [...levels]);
         }
         return [...seen];
       } catch (err) {
@@ -377,6 +401,10 @@ export function createGeminiAdapter(options: GeminiAdapterOptions = {}): Adapter
         throw new Error(`Provider mismatch for gemini adapter (${job.target.provider})`);
       }
       const modelId = job.target.modelId.trim();
+      const effort = job.target.effort;
+      if (effort !== undefined && !thinkingLevels.get(modelId)?.includes(effort))
+        throw Error("Gemini では指定した推論レベルを利用できません");
+      const thinkingLevel = effort?.toUpperCase() as GeminiGenerateRequest["thinkingLevel"];
       if (modelId.length === 0) {
         throw new Error("Target modelId is required");
       }
@@ -452,6 +480,7 @@ export function createGeminiAdapter(options: GeminiAdapterOptions = {}): Adapter
           reading = true;
           const stream = await client.generateContentStream({
             model: modelId,
+            ...(thinkingLevel ? { thinkingLevel } : {}),
             contents: contents.map((entry) => ({
               ...(entry.role !== undefined ? { role: entry.role } : {}),
               ...(entry.parts !== undefined ? { parts: entry.parts.map(clonePart) } : {}),

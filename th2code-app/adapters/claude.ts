@@ -233,7 +233,10 @@ export function createClaude(deps: { spawn: Spawn }): Adapter {
       const model = job.target.modelId;
       if (!MODEL_RE.test(model)) throw new Error(`不正なモデルID: ${model}`);
       const effort = job.target.effort;
-      if (effort !== undefined && effort !== "low" && effort !== "medium" && effort !== "high")
+      if (
+        effort !== undefined &&
+        !(c.supportedEfforts ?? ["low", "medium", "high"]).includes(effort)
+      )
         throw new Error("Claude では指定した推論レベルを利用できません");
       c.signal.throwIfAborted();
 

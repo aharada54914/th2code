@@ -129,13 +129,14 @@ function mediumStart(provider: string, connectionId = provider, modelId = "astra
   });
 }
 
-test("明示 medium は Codex の接続だけに限定する", () => {
+test("明示 medium はプロバイダーと一致する接続だけに限定する", () => {
   assert.equal(mediumStart("codex").type, "start");
+  assert.equal(mediumStart("gemini-api", "gemini-secondary").type, "start");
   for (const provider of ["claude-code", "gemini-api", "antigravity"]) {
-    assert.throws(() => mediumStart(provider), /medium は Codex 専用/);
-    assert.throws(() => mediumStart(provider, "codex"), /medium は Codex 専用/);
+    assert.equal(mediumStart(provider).type, "start");
+    assert.throws(() => mediumStart(provider, "codex"), /接続先/);
   }
-  assert.throws(() => mediumStart("codex", "gemini-secondary"), /medium は Codex 専用/);
+  assert.throws(() => mediumStart("codex", "gemini-secondary"), /接続先/);
 });
 
 test(
