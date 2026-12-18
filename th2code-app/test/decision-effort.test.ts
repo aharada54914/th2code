@@ -34,135 +34,144 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
 })
 `;
 
-test("Decision 2 Codex effort: low/high は turn/start に渡り、省略時は effort を送らない", {
-	skip: process.platform === "win32",
-}, async (t) => {
-	const cwd = mkdtempSync(join(tmpdir(), "codex-effort-"));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	writeFileSync(join(cwd, "codex"), fake, { mode: 0o700 });
-	const c: Context = {
-		cwd,
-		env: { PATH: cwd + ":" + dirname(process.execPath) },
-		signal: AbortSignal.timeout(10000),
-		emit() {},
-		ask: async () => assert.fail("ask"),
-		tool: async () => assert.fail("tool"),
-	};
-	const run = async (modelId: string, effort?: "low" | "high") =>
-		JSON.parse(
-			await codex.run(
-				{
-					task: "x",
-					target: {
-						provider: "codex",
-						connectionId: "codex",
-						modelId,
-						...(effort ? { effort } : {}),
-					},
-				} as Job,
-				c,
-			),
-		);
+test(
+  "Decision 2 Codex effort: low/high は turn/start に渡り、省略時は effort を送らない",
+  {
+    skip: process.platform === "win32",
+  },
+  async (t) => {
+    const cwd = mkdtempSync(join(tmpdir(), "codex-effort-"));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    writeFileSync(join(cwd, "codex"), fake, { mode: 0o700 });
+    const c: Context = {
+      cwd,
+      env: { PATH: cwd + ":" + dirname(process.execPath) },
+      signal: AbortSignal.timeout(10000),
+      emit() {},
+      ask: async () => assert.fail("ask"),
+      tool: async () => assert.fail("tool"),
+    };
+    const run = async (modelId: string, effort?: "low" | "high") =>
+      JSON.parse(
+        await codex.run(
+          {
+            task: "x",
+            target: {
+              provider: "codex",
+              connectionId: "codex",
+              modelId,
+              ...(effort ? { effort } : {}),
+            },
+          } as Job,
+          c,
+        ),
+      );
 
-	await t.test("モデル別の対応 effort を報告する", async () => {
-		const seen: [string, string[]][] = [];
-		assert.deepEqual(
-			await codex.models({ ...c, reportEfforts: (m, e) => seen.push([m, e]) }),
-			["both", "lowonly", "none"],
-		);
-		assert.deepEqual(seen, [
-			["both", ["low", "high"]],
-			["lowonly", ["low"]],
-			["none", []],
-		]);
-	});
-	await t.test("low", async () => {
-		assert.deepEqual(await run("both", "low"), {
-			hasEffort: true,
-			effort: "low",
-			threadEffort: false,
-		});
-	});
-	await t.test("high", async () => {
-		assert.deepEqual(await run("both", "high"), {
-			hasEffort: true,
-			effort: "high",
-			threadEffort: false,
-		});
-	});
-	await t.test("省略", async () => {
-		assert.deepEqual(await run("both"), {
-			hasEffort: false,
-			effort: null,
-			threadEffort: false,
-		});
-		// 対応 effort 未提示のモデルでも省略なら実行でき、effort を送らない
-		assert.deepEqual(await run("none"), {
-			hasEffort: false,
-			effort: null,
-			threadEffort: false,
-		});
-	});
-	await t.test("未対応 effort は turn/start 前に拒否する", async () => {
-		await assert.rejects(run("lowonly", "high"), /Codex では指定した推論レベルを利用できません/);
-		await assert.rejects(run("none", "low"), /Codex では指定した推論レベルを利用できません/);
-	});
-});
+    await t.test("モデル別の対応 effort を報告する", async () => {
+      const seen: [string, string[]][] = [];
+      assert.deepEqual(await codex.models({ ...c, reportEfforts: (m, e) => seen.push([m, e]) }), [
+        "both",
+        "lowonly",
+        "none",
+      ]);
+      assert.deepEqual(seen, [
+        ["both", ["low", "high"]],
+        ["lowonly", ["low"]],
+        ["none", []],
+      ]);
+    });
+    await t.test("low", async () => {
+      assert.deepEqual(await run("both", "low"), {
+        hasEffort: true,
+        effort: "low",
+        threadEffort: false,
+      });
+    });
+    await t.test("high", async () => {
+      assert.deepEqual(await run("both", "high"), {
+        hasEffort: true,
+        effort: "high",
+        threadEffort: false,
+      });
+    });
+    await t.test("省略", async () => {
+      assert.deepEqual(await run("both"), {
+        hasEffort: false,
+        effort: null,
+        threadEffort: false,
+      });
+      // 対応 effort 未提示のモデルでも省略なら実行でき、effort を送らない
+      assert.deepEqual(await run("none"), {
+        hasEffort: false,
+        effort: null,
+        threadEffort: false,
+      });
+    });
+    await t.test("未対応 effort は turn/start 前に拒否する", async () => {
+      await assert.rejects(run("lowonly", "high"), /Codex では指定した推論レベルを利用できません/);
+      await assert.rejects(run("none", "low"), /Codex では指定した推論レベルを利用できません/);
+    });
+  },
+);
 
 function mediumStart(provider: string, connectionId = provider, modelId = "astra") {
-	return command.parse({
-		type: "start",
-		task: "synthetic",
-		members: [
-			{
-				role: "lead",
-				target: { provider, connectionId, modelId, effort: "medium" },
-				paths: [],
-				seconds: 10,
-			},
-		],
-	});
+  return command.parse({
+    type: "start",
+    task: "synthetic",
+    members: [
+      {
+        role: "lead",
+        target: { provider, connectionId, modelId, effort: "medium" },
+        paths: [],
+        seconds: 10,
+      },
+    ],
+  });
 }
 
 test("明示 medium は Codex の接続だけに限定する", () => {
-	assert.equal(mediumStart("codex").type, "start");
-	for (const provider of ["claude-code", "gemini-api", "antigravity"]) {
-		assert.throws(() => mediumStart(provider), /medium は Codex 専用/);
-		assert.throws(() => mediumStart(provider, "codex"), /medium は Codex 専用/);
-	}
-	assert.throws(() => mediumStart("codex", "gemini-secondary"), /medium は Codex 専用/);
+  assert.equal(mediumStart("codex").type, "start");
+  for (const provider of ["claude-code", "gemini-api", "antigravity"]) {
+    assert.throws(() => mediumStart(provider), /medium は Codex 専用/);
+    assert.throws(() => mediumStart(provider, "codex"), /medium は Codex 専用/);
+  }
+  assert.throws(() => mediumStart("codex", "gemini-secondary"), /medium は Codex 専用/);
 });
 
-test("明示 medium は選択モデルが提示した場合だけ start から turn/start に渡る", {
-	skip: process.platform === "win32",
-}, async (t) => {
-	const cwd = mkdtempSync(join(tmpdir(), "codex-medium-"));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	writeFileSync(join(cwd, "codex"), fake, { mode: 0o700 });
-	const offered = new Map<string, string[]>();
-	const c: Context = {
-		cwd,
-		env: { PATH: cwd + ":" + dirname(process.execPath), OFFER_MEDIUM: "1" },
-		signal: AbortSignal.timeout(10000),
-		reportEfforts: (model, levels) => offered.set(model, levels),
-		emit() {},
-		ask: async () => assert.fail("ask"),
-		tool: async () => assert.fail("tool"),
-	};
-	await codex.models(c);
-	assert.deepEqual(offered.get("astra"), ["medium"]);
-	const run = async (modelId: string) => {
-		const cmd = mediumStart("codex", "codex", modelId);
-		assert.ok(cmd.type === "start");
-		return codex.run({ task: cmd.task, target: cmd.members[0].target } as Job, c);
-	};
-	assert.deepEqual(JSON.parse(await run("astra")), {
-		hasEffort: true,
-		effort: "medium",
-		threadEffort: false,
-	});
-	for (const model of ["both", "none"]) {
-		await assert.rejects(run(model), /Codex では指定した推論レベルを利用できません/);
-	}
-	assert.equal(readFileSync(join(cwd, "turns"), "utf8"), '"medium"');
-});
+test(
+  "明示 medium は選択モデルが提示した場合だけ start から turn/start に渡る",
+  {
+    skip: process.platform === "win32",
+  },
+  async (t) => {
+    const cwd = mkdtempSync(join(tmpdir(), "codex-medium-"));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    writeFileSync(join(cwd, "codex"), fake, { mode: 0o700 });
+    const offered = new Map<string, string[]>();
+    const c: Context = {
+      cwd,
+      env: { PATH: cwd + ":" + dirname(process.execPath), OFFER_MEDIUM: "1" },
+      signal: AbortSignal.timeout(10000),
+      reportEfforts: (model, levels) => offered.set(model, levels),
+      emit() {},
+      ask: async () => assert.fail("ask"),
+      tool: async () => assert.fail("tool"),
+    };
+    await codex.models(c);
+    assert.deepEqual(offered.get("astra"), ["medium"]);
+    const run = async (modelId: string) => {
+      const cmd = mediumStart("codex", "codex", modelId);
+      assert.ok(cmd.type === "start");
+      return codex.run({ task: cmd.task, target: cmd.members[0].target } as Job, c);
+    };
+    assert.deepEqual(JSON.parse(await run("astra")), {
+      hasEffort: true,
+      effort: "medium",
+      threadEffort: false,
+    });
+    for (const model of ["both", "none"]) {
+      await assert.rejects(run(model), /Codex では指定した推論レベルを利用できません/);
+    }
+    assert.equal(readFileSync(join(cwd, "turns"), "utf8"), '"medium"');
+  },
+);
