@@ -591,27 +591,33 @@ function App({ initialDraft }: { initialDraft: Draft }) {
     });
   }, [state]);
 
-  // Polling returns a new object each time. Recheck hashes only when candidates change.
-  const modelList = JSON.stringify(state?.models);
+  // Polling replaces state on every tick. Only hash candidates for unresolved drafts.
+  const modelList = JSON.stringify(state?.models ?? {});
   useEffect(() => {
-    if (!state) return;
+    const pending = new Set(
+      draft.members.filter((m) => m.modelHash && !m.modelId).map((m) => m.provider),
+    );
+    if (!pending.size) return;
+    const candidates: State["models"] = JSON.parse(modelList);
     let cancelled = false;
-    const pending = new Set(draft.members.filter((m) => m.modelHash).map((m) => m.provider));
     for (const provider of pending) {
-      const models = state.models[provider] ?? [];
+      const models = candidates[provider] ?? [];
       if (!models.length) continue;
       void Promise.all(models.map(async (id) => [await modelHash(id), id] as const))
         .then((entries) => {
           if (cancelled) return;
           const matches = new Map(entries);
-          setDraft((d) => ({
-            ...d,
-            members: d.members.map((m) => {
+          setDraft((d) => {
+            let changed = false;
+            const members = d.members.map((m) => {
               if (m.provider !== provider || !m.modelHash || m.modelId) return m;
               const id = matches.get(m.modelHash);
-              return id ? { ...m, modelId: id, modelHash: undefined } : m;
-            }),
-          }));
+              if (!id) return m;
+              changed = true;
+              return { ...m, modelId: id, modelHash: undefined };
+            });
+            return changed ? { ...d, members } : d;
+          });
         })
         .catch(() => {
           if (!cancelled)
@@ -621,7 +627,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
     return () => {
       cancelled = true;
     };
-  }, [modelList]);
+  }, [modelList, draft.members]);
 
   /* ---- 選択セッションの整合 ---- */
   const sessions = state?.sessions ?? [];
@@ -630,7 +636,7 @@ function App({ initialDraft }: { initialDraft: Draft }) {
       setSelectedSessionId(null);
       setSelectedAgent(null);
     }
-  }, [sessions, selectedSessionId]);
+  }, [sessions, selectedSessionId, setSelectedSessionId, setSelectedAgent]);
 
   const session = sessions.find((s) => s.id === selectedSessionId) ?? null;
 

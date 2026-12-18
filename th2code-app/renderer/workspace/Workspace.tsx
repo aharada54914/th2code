@@ -1,5 +1,5 @@
 // Adapted from T3 Code SidebarChrome, WorkspacePageHeader and ChatHeader (MIT).
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -160,37 +160,38 @@ export function Workspace(props: WorkspaceProps) {
       run: theme,
     },
   ];
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (
-        e.defaultPrevented ||
-        e.isComposing ||
-        e.keyCode === 229 ||
-        !(e.metaKey || e.ctrlKey) ||
-        e.altKey ||
-        open ||
-        document.querySelector(
-          '[role="menu"], dialog[open], [aria-modal="true"], [role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]',
-        )
+  const onShortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      e.defaultPrevented ||
+      e.isComposing ||
+      e.keyCode === 229 ||
+      !(e.metaKey || e.ctrlKey) ||
+      e.altKey ||
+      open ||
+      document.querySelector(
+        '[role="menu"], dialog[open], [aria-modal="true"], [role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]',
       )
-        return;
-      const key = e.key.toLowerCase();
-      if (e.shiftKey) {
-        if (key === "p" && active) {
-          e.preventDefault();
-          if (!e.repeat) edit(active.id, { pinned: !active.pinned });
-        }
-        return;
-      }
-      const run = key === "k" ? () => setOpen(true) : commands.find((c) => c.key === key)?.run;
-      if (run) {
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (e.shiftKey) {
+      if (key === "p" && active) {
         e.preventDefault();
-        if (!e.repeat) run();
+        if (!e.repeat) edit(active.id, { pinned: !active.pinned });
       }
+      return;
     }
+    const run = key === "k" ? () => setOpen(true) : commands.find((c) => c.key === key)?.run;
+    if (run) {
+      e.preventDefault();
+      if (!e.repeat) run();
+    }
+  });
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => onShortcut(e);
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [commands, open]);
+  }, []);
   const trigger = (
     <Button
       variant="ghost"

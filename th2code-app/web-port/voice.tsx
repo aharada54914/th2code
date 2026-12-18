@@ -122,7 +122,7 @@ export function localVoice(
       const recording = current;
       if (!recording?.stop) return;
       const stop = recording.stop;
-      recording.stop = undefined;
+      delete recording.stop;
       stop();
       await recording.audio;
     },

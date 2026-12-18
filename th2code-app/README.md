@@ -179,9 +179,11 @@ Labs → ローカル連携で、Freefall と localdive を必要な時だけ有
 ## ビルドの確認
 
 ```sh
-npm run check
+npm run verify:checks
 npm run build
 node scripts/privacy.mjs
 ```
+
+`npm run verify:checks` は本体と Web 画面の型検査、lint、テストを実行します。Web 画面はリポジトリ側の依存関係も参照します。キャッシュを作業ツリー内に復元できるよう、別の作業ツリーの `node_modules` へのリンクは避け、ルートで `pnpm install --frozen-lockfile`、このディレクトリで `npm ci` を実行してください。
 
 オフラインの検証一式は `npm run verify:offline` で実行できます。端末固有の検証記録や認証情報は含みません。

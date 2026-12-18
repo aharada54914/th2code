@@ -389,6 +389,8 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: [
+      // Standalone npm app. check:changed runs its own TypeScript, Biome and node:test suite.
+      "th2code-app/**",
       ".repos",
       ".repos/**",
       "infra/task-cache/vendor/**",

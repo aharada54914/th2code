@@ -20,7 +20,7 @@ const FAMILIES: Record<string, Tier[]> = {
 export function modelTiers(modelId: string): Tier[] {
   const found = new Set<Tier>();
   for (const w of modelId.toLowerCase().split(/[^a-z0-9]+/))
-    if (Object.hasOwn(FAMILIES, w)) for (const t of FAMILIES[w]) found.add(t);
+    if (Object.hasOwn(FAMILIES, w)) for (const t of FAMILIES[w] ?? []) found.add(t);
   return (["low", "medium", "high"] as const).filter((t) => found.has(t));
 }
 export type Assignment = {

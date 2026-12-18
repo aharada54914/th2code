@@ -15,13 +15,15 @@
     "pretest": "node scripts/prepare-job.mjs",
     "test": "node --import tsx --test \"test/*.test.ts\" \"web-port/*.test.mjs\" && node --test \"web-port/state/*.test.mjs\"",
     "check": "tsc --noEmit",
-    "verify:offline": "npm run check && npm run lint && npm test && npm run build && node scripts/privacy.mjs && node scripts/prove-sandbox.mjs && node scripts/prove-inputs.mjs && node scripts/smoke.mjs production && node scripts/smoke.mjs && node scripts/smoke.mjs fault && node scripts/smoke.mjs connections && node scripts/smoke.mjs approvals && node scripts/smoke.mjs stop && node scripts/smoke.mjs retry && node scripts/smoke.mjs budget && node scripts/prove-pending.mjs && node scripts/decision-smoke.mjs && npm run stage:desktop && node web-port/check-approval.mjs && node web-port/check-team.mjs && npm run verify:threads",
+    "check:web": "tsc --noEmit -p web-port",
+    "verify:checks": "npm run check && npm run check:web && npm run lint && npm test",
+    "verify:offline": "npm run verify:checks && npm run build && node scripts/privacy.mjs && node scripts/prove-sandbox.mjs && node scripts/prove-inputs.mjs && node scripts/smoke.mjs production && node scripts/smoke.mjs && node scripts/smoke.mjs fault && node scripts/smoke.mjs connections && node scripts/smoke.mjs approvals && node scripts/smoke.mjs stop && node scripts/smoke.mjs retry && node scripts/smoke.mjs budget && node scripts/prove-pending.mjs && node scripts/decision-smoke.mjs && npm run stage:desktop && node web-port/check-approval.mjs && node web-port/check-team.mjs && npm run verify:threads",
     "verify:threads": "node web-port/check-threads.mjs --staged",
     "verify:desktop": "node scripts/verify-desktop-inputs.mjs && npm run build && npm run verify:desktop:ui",
     "verify:desktop:ui": "npm run stage:desktop && node web-port/check.mjs",
     "verify:live": "tsx scripts/live.ts",
     "package": "node scripts/verify-desktop-inputs.mjs && npm run verify:offline && npm run verify:desktop:ui && electron-builder --publish never",
-    "lint": "biome lint --css-parse-tailwind-directives=true host adapters renderer test web-port --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=security/noDangerouslySetInnerHtml"
+    "lint": "biome lint --only=correctness/useExhaustiveDependencies --css-parse-tailwind-directives=true host adapters renderer test web-port --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=security/noDangerouslySetInnerHtml"
   },
   "devDependencies": {
     "@base-ui/react": "1.9.0",

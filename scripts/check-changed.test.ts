@@ -266,6 +266,20 @@ function launcherFixture() {
   };
 }
 
+it("runs the standalone node tests in the app directory instead of Vitest", () => {
+  using project = launcherFixture();
+  const file = "th2code-app/test/codex.test.ts";
+  project.write(file, "export {};\n");
+  const result = project.run();
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  const calls = project.calls();
+  expect(calls).toContainEqual({
+    args: ["run", "verify:checks"],
+    cwd: NodePath.join(project.root, "th2code-app"),
+  });
+  expect(calls.some(({ args }) => args[0] === "test" && args.includes(file))).toBe(false);
+});
+
 it("checks changed source paths through the Windows launcher", () => {
   using project = launcherFixture();
   project.write(project.source, "export const value = 2;\n");

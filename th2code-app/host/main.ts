@@ -9,7 +9,6 @@ import {
   context,
   command,
   cleanup,
-  providers,
 } from "./engine.ts";
 import { Voice } from "./voice.ts";
 import { Desktop } from "./desktop.ts";

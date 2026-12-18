@@ -72,12 +72,12 @@ observe(
 );
 // Node initializes Undici lazily. Native fetch dispatches each followed hop
 // through the same agent, including hops that reuse an existing connection.
-new Request("http://127.0.0.1");
+void new Request("http://127.0.0.1");
 const dispatcher =
   globalThis[Symbol.for("undici.globalDispatcher.2")] ??
   globalThis[Symbol.for("undici.globalDispatcher.1")];
 const dispatch = dispatcher.dispatch;
-dispatcher.dispatch = function (options, handler) {
+dispatcher.dispatch = function (options, _handler) {
   const origin = URL.parse(options.origin);
   if (origin && matches([origin.hostname, options.path]))
     rejectT3(origin.protocol === "http:" ? "http" : "https");

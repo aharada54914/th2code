@@ -50,7 +50,7 @@ export function LocalIntegrations() {
       window.clearTimeout(timer);
       window.removeEventListener("th2:state", receive);
     };
-  }, []);
+  }, [bridge]);
 
   if (!bridge) return null;
   async function run(key: string, command: Command) {

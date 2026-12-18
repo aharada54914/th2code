@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "~/ui/button";
 import { headerSize, isSilent, record, samples } from "../web-port/shared/voiceCapture.ts";
 
@@ -40,7 +40,9 @@ export function VoiceInput({ label, value, update, disabled, lock, singleLine }:
     setPhase("待機");
   }
 
+  const cancelActive = useEffectEvent(cancel);
   useLayoutEffect(() => {
+    const cancel = () => cancelActive();
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.isComposing) cancel();
     };

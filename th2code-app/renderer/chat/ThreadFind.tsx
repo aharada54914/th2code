@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Button } from "~/ui/button";
@@ -245,11 +245,11 @@ export function ThreadFind({ log }: { log: RefObject<HTMLDivElement | null> }) {
   const term = open ? query.trim() : "";
   const navigate = useRef(false);
 
-  function close() {
+  const close = useCallback(() => {
     setOpen(false);
     const target = previousFocus.current;
     (target?.isConnected ? target : log.current)?.focus({ preventScroll: true });
-  }
+  }, [log]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -277,7 +277,7 @@ export function ThreadFind({ log }: { log: RefObject<HTMLDivElement | null> }) {
     }
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
-  }, [open, log]);
+  }, [open, log, close]);
 
   useLayoutEffect(() => {
     if (!open) return;

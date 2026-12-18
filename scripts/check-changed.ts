@@ -423,7 +423,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       generated: yield* hashFiles(byCategory.generated),
       declarations: yield* hashFiles(byCategory.declarations),
       env: yield* hashFiles(byCategory.env),
-      install: yield* hashFiles(["node_modules/.modules.yaml", "node_modules/.pnpm/lock.yaml"]),
+      install: yield* hashFiles([
+        "node_modules/.modules.yaml",
+        "node_modules/.pnpm/lock.yaml",
+        "th2code-app/node_modules/.package-lock.json",
+      ]),
     };
     const keyHash = NodeCrypto.createHash("sha256");
     // CI changes test behavior (vite.config.ts rejects .only under CI).
@@ -518,7 +522,12 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   for (const test of docReaderTests(files)) tests.add(test);
   // It reads files other than the ones beside it, so no changed file selects it.
   if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
-  const { vitestTests, nodeTests } = splitTests(tests, platform);
+  // The npm app runs node:test with tsx, native helpers and its own working directory.
+  const standalone = files.some((file) => file.startsWith("th2code-app/"));
+  const { vitestTests, nodeTests } = splitTests(
+    [...tests].filter((file) => !file.replaceAll("\\", "/").startsWith("th2code-app/")),
+    platform,
+  );
 
   // React Compiler coverage compiles every client source file, so run only the
   // changed files' cases, in one extra step: a -t filter in the main test step
@@ -571,7 +580,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       file.startsWith("patches/") ||
       file.startsWith("apps/mobile/deps/") ||
       file.startsWith("apps/web/deps/") ||
-      path.basename(file) === "package.json",
+      (path.basename(file) === "package.json" && file !== "th2code-app/package.json"),
   );
 
   // Resolve without the lockfile in a temp copy to preserve the working tree and lockfile.
@@ -654,6 +663,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
               "--no-error-on-unmatched-pattern",
               ...checkPaths,
             ]),
+            weight: concurrency,
+          },
+        ]
+      : []),
+    ...(standalone
+      ? [
+          {
+            name: "th2code-app",
+            run: vp(["run", "verify:checks"], inRoot("th2code-app")),
             weight: concurrency,
           },
         ]

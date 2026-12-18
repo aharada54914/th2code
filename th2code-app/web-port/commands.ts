@@ -336,7 +336,7 @@ export async function sendLocal(
           "このプロジェクトとモデルを選択して送信しますか？",
           project,
           ...(team?.summary ?? [describe(target)]),
-          sessionId === null ? "新しい会話" : "追加質問（参照のみ）・エージェント " + "#" + agent,
+          sessionId === null ? "新しい会話" : "追加質問（参照のみ）・エージェント #" + agent,
           "上限 " +
             budget.maxRuns +
             " 回・" +

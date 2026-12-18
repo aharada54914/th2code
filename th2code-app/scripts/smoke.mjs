@@ -359,6 +359,16 @@ async function launch(again, failedConnection) {
         await page.locator("article.member").nth(2).locator(".grid2 select").first().inputValue(),
         "gemini-secondary",
       );
+      const model = page.locator("article.member").nth(2).locator(".grid2 select").nth(1);
+      assert.equal(await model.inputValue(), "");
+      await settingsPage(page, "プロバイダー");
+      const extra = connectionsList.nth(4);
+      await extra.getByText("再確認", { exact: true }).click();
+      await extra.getByText(/モデル 1 件/).waitFor();
+      await settingsPage(page, "チーム");
+      await model
+        .locator('option:checked[value="gemini-api-local"]')
+        .waitFor({ state: "attached" });
     }
     if (replay && again) {
       await closeSettings(page);
