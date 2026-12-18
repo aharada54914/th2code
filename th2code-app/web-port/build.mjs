@@ -71,7 +71,7 @@ const options = {
   absWorkingDir: app,
   bundle: true,
   platform: "browser",
-  target: "chrome130",
+  target: ["chrome130", "safari17"],
   jsx: "automatic",
   format: "esm",
   metafile: true,

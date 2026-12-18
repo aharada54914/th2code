@@ -14,12 +14,30 @@ import {
   changedInputCategories,
   compactStepOutput,
   runSteps,
+  splitTests,
   type InputCategoryDigests,
   type Step,
 } from "./check-changed.ts";
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 
 describe("check:changed", () => {
+  it("routes app TS and MJS tests once, relative to the app, on POSIX and Windows", () => {
+    const paths = [
+      "th2code-app/test/quota.test.ts",
+      "th2code-app/scripts/tauri-bridge.test.mjs",
+      ".github/scripts/ci-changes.test.cjs",
+      "th2code-app-extra/example.test.ts",
+    ];
+    const expected = {
+      th2Tests: ["./test/quota.test.ts", "./scripts/tauri-bridge.test.mjs"],
+      nodeTests: [".github/scripts/ci-changes.test.cjs"],
+      vitestTests: ["th2code-app-extra/example.test.ts"],
+    };
+    expect(splitTests(paths, "linux")).toEqual(expected);
+    const windows = paths.map((file) => file.replaceAll("/", "\\"));
+    expect(splitTests([...windows, ...paths], "win32")).toEqual(expected);
+  });
+
   it.effect(
     "keeps weighted steps within the budget, in order, and serial steps one at a time",
     () =>

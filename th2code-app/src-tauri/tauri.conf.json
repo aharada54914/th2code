@@ -1,0 +1,11 @@
+{
+  "productName": "th2code",
+  "version": "0.1.0",
+  "identifier": "local.th2code.desktop",
+  "build": { "frontendDist": "../.audit/tauri/ui" },
+  "app": { "windows": [], "security": { "capabilities": [] } },
+  "bundle": {
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "resources": { "../.audit/tauri/runtime/": "runtime/" }
+  }
+}

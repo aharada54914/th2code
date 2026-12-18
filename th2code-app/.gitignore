@@ -9,3 +9,6 @@ native-bin/
 artifacts/verification/*
 !artifacts/verification/.gitkeep
 .env*
+
+src-tauri/target/
+src-tauri/gen/

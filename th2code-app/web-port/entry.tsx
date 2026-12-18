@@ -44,7 +44,6 @@ import { startLocalSession } from "./session";
 
 function LocalCommands({ router }: { router: AppRouter }) {
   const messages = useStableCallback(useMessages());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Register desktop shortcuts for the mounted router.
   useEffect(() => {
     const stopChat = installChatRouteCommands(router, messages);
     const stopPalette = installCommandPaletteCommands(router, { messages });
@@ -177,6 +176,15 @@ async function startDesktop() {
   await whenLocaleReady();
   const root = document.getElementById("root");
   if (!root) throw new Error("Missing desktop root");
+  const painted = (window as Window & { __th2Painted?: () => void }).__th2Painted;
+  if (painted) {
+    const observer = new MutationObserver(() => {
+      if (!root.querySelector("button")) return;
+      observer.disconnect();
+      requestAnimationFrame(() => requestAnimationFrame(painted));
+    });
+    observer.observe(root, { childList: true, subtree: true });
+  }
   createRoot(root).render(
     <StrictMode>
       <I18nProvider>

@@ -1,10 +1,56 @@
-import { DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
+import * as NodeSqlite from "node:sqlite";
+import * as NodeCrypto from "node:crypto";
 import type { Session, Event } from "../contract.ts";
+
+// Bound retained history independently of the complete reply sent to the renderer.
+const MAX_CACHED_EVENTS = 16_384;
+const MAX_CACHED_CHARS = 4 * 1024 * 1024;
+function cacheSize(rows: Event[]) {
+  let chars = 0;
+  if (rows.length > MAX_CACHED_EVENTS) return;
+  for (const row of rows) {
+    if (
+      typeof row.sessionId !== "string" ||
+      typeof row.kind !== "string" ||
+      typeof row.text !== "string" ||
+      typeof row.agent !== "number" ||
+      typeof row.seq !== "number"
+    )
+      return;
+    chars += row.sessionId.length + row.kind.length + row.text.length;
+    if (chars > MAX_CACHED_CHARS) return;
+  }
+  return chars;
+}
+
+// SQLite returns mutable, null-prototype rows. Keep both properties on cache hits.
+function copyEvents(rows: Event[]): Event[] {
+  return rows.map(({ sessionId, agent, seq, kind, text }) => ({
+    __proto__: null,
+    sessionId,
+    agent,
+    seq,
+    kind,
+    text,
+  }));
+}
+
 export class Store {
-  db: DatabaseSync;
+  private readonly eventVersion;
+  private readonly eventRows;
+  private readonly eventTail;
+  private eventCache?: {
+    writes: number;
+    version: number;
+    appended: number;
+    last: string;
+    chars: number;
+    // Undefined until a repeated read, null when history exceeds the cache budget.
+    rows?: Event[] | null;
+  };
+  db: NodeSqlite.DatabaseSync;
   constructor(path: string) {
-    const db = (this.db = new DatabaseSync(path));
+    const db = (this.db = new NodeSqlite.DatabaseSync(path));
     if (Number(db.prepare("PRAGMA user_version").get()?.user_version) > 1)
       throw Error("新しい形式のDBです");
     db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
@@ -20,6 +66,17 @@ export class Store {
  UPDATE runs SET status='interrupted' WHERE status IN ('running','waiting_approval','cancelling');
  UPDATE approvals SET state='expired' WHERE state='pending';
  PRAGMA user_version=1; COMMIT;`);
+    this.eventVersion = db.prepare(
+      `SELECT total_changes() AS writes, data_version AS version,
+        (SELECT CAST(COALESCE(MAX(rowid),0) AS TEXT) FROM events) AS last
+        FROM pragma_data_version`,
+    );
+    const query = "SELECT sessionId,agent,seq,kind,text FROM events";
+    this.eventRows = db.prepare(query + " ORDER BY rowid");
+    this.eventTail = db.prepare(
+      query +
+        " WHERE rowid > ? AND (SELECT data_version FROM pragma_data_version) = ? ORDER BY rowid",
+    );
   }
   projects() {
     return this.db
@@ -54,17 +111,60 @@ export class Store {
       .all()
       .map((r) => ({ ...r, members: JSON.parse(String(r.members)) }) as Session);
   }
-  events() {
-    return this.db
-      .prepare("SELECT sessionId,agent,seq,kind,text FROM events ORDER BY rowid")
-      .all() as Event[];
+  events(): Event[] {
+    // Do not cache transaction reads: a rollback does not undo total_changes().
+    if (this.db.isTransaction) return this.eventRows.all() as Event[];
+    // Any other local write or another connection's commit requires a fresh read.
+    const { writes, version, last } = this.eventVersion.get()!;
+    const cache = this.eventCache;
+    const reusable = cache && cache.version === version && cache.writes + cache.appended === writes;
+    if (reusable && cache.rows === null) return this.eventRows.all() as Event[];
+    if (reusable && cache.rows) {
+      if (!cache.appended) return copyEvents(cache.rows);
+      // Check the external revision again in the same query that reads the tail.
+      const tail = this.eventTail.all(cache.last, cache.version) as Event[];
+      if (tail.length === cache.appended) {
+        cache.rows.push(...tail);
+        cache.last = String(last);
+        cache.writes = writes;
+        cache.appended = 0;
+        return copyEvents(cache.rows);
+      }
+    }
+
+    const rows = this.eventRows.all() as Event[];
+    this.eventCache = {
+      writes: Number(writes),
+      version: Number(version),
+      last: String(last),
+      appended: 0,
+      chars: 0,
+    };
+    // Avoid rebuilding a cache after every edit during a burst of unrelated writes.
+    if (reusable) {
+      const chars = cacheSize(rows);
+      this.eventCache.chars = chars ?? 0;
+      this.eventCache.rows = chars === undefined ? null : copyEvents(rows);
+    }
+    return rows;
   }
   event(s: string, i: number, k: string, t: string) {
-    this.db
+    const text = t.slice(0, 64000);
+    const inserted = this.db
       .prepare(
         "INSERT INTO events SELECT ?,?,?,COALESCE(MAX(seq),0)+1,?,? FROM events WHERE sessionId=?",
       )
-      .run(randomUUID(), s, i, k, t.slice(0, 64000), s);
+      .run(NodeCrypto.randomUUID(), s, i, k, text, s);
+    // Count only successful autocommit inserts. Rolled-back rows must never reappear.
+    const cache = this.eventCache;
+    if (!cache || inserted.changes !== 1 || this.db.isTransaction) return;
+    cache.appended++;
+    if (cache.rows) {
+      // Drop the cache before reading a large burst twice (tail and full history).
+      cache.chars += s.length + k.length + text.length;
+      if (cache.rows.length + cache.appended > MAX_CACHED_EVENTS || cache.chars > MAX_CACHED_CHARS)
+        cache.rows = null;
+    }
   }
   status(s: string, value: string) {
     this.db

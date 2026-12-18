@@ -297,15 +297,19 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
 // CI's lint and knip also read Astro components' frontmatter.
 const CODE = /\.(?:[cm]?[jt]sx?|astro)$/;
 const TEST = /\.(?:test|spec|story)\.[cm]?[jt]sx?$/;
-// CI runs the .github/scripts tests with `node --test`; vitest passes a failing node:test file.
+// Vitest can report success for failing node:test cases. The desktop app also
+// resolves its tsx loader and spawns helper scripts from its own directory.
+const TH2_APP = "th2code-app";
+const isTh2Test = (file: string) => file.startsWith(`${TH2_APP}/`);
 const NODE_TEST = /^\.github\/scripts\//;
 export const splitTests = (tests: Iterable<string>, platform: NodeJS.Platform) => {
   const paths =
     platform === "win32" ? Array.from(tests, (file) => file.replaceAll("\\", "/")) : tests;
   const all = [...new Set(paths)];
   return {
-    vitestTests: all.filter((file) => !NODE_TEST.test(file)),
+    vitestTests: all.filter((file) => !NODE_TEST.test(file) && !isTh2Test(file)),
     nodeTests: all.filter((file) => NODE_TEST.test(file)),
+    th2Tests: all.filter(isTh2Test).map((file) => `.${file.slice(TH2_APP.length)}`),
   };
 };
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -518,7 +522,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   for (const test of docReaderTests(files)) tests.add(test);
   // It reads files other than the ones beside it, so no changed file selects it.
   if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
-  const { vitestTests, nodeTests } = splitTests(tests, platform);
+  const { vitestTests, nodeTests, th2Tests } = splitTests(tests, platform);
 
   // React Compiler coverage compiles every client source file, so run only the
   // changed files' cases, in one extra step: a -t filter in the main test step
@@ -688,6 +692,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
             "--test",
             ...nodeTests,
           ]),
+        ]
+      : []),
+    ...(th2Tests.length > 0
+      ? [
+          {
+            name: `th2code-app node --test (${th2Tests.length} files)`,
+            run: vp(["exec", "node", "--import", "tsx", "--test", ...th2Tests], inRoot(TH2_APP)),
+            serial: true,
+          },
         ]
       : []),
     ...(compilerApps.length > 0

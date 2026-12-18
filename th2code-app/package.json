@@ -7,6 +7,9 @@
   "type": "module",
   "main": "scripts/start.mjs",
   "scripts": {
+    "build:tauri": "npm run build:desktop && node scripts/tauri.mjs",
+    "verify:tauri": "npm run build:tauri && cargo test --locked --manifest-path src-tauri/Cargo.toml && node --test scripts/tauri-bridge.test.mjs scripts/export-electron-preferences.test.mjs",
+    "start:tauri": "npm run build:tauri && node scripts/tauri.mjs --launch",
     "start": "npm run build:desktop && node scripts/start.mjs",
     "build:desktop": "node scripts/verify-desktop-inputs.mjs && npm run build && npm run stage:desktop",
     "stage:desktop": "node web-port/production.mjs && node scripts/start.mjs --stage",

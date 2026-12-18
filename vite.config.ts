@@ -562,12 +562,28 @@ export default defineConfig({
       },
       {
         files: [
+          // The standalone npm host, its CLI adapters, and their tests target Node directly.
+          "th2code-app/{adapters,host,test}/**/*.ts",
           "apps/mobile/scripts/*.{ts,mts}",
           "apps/mobile/fingerprint.config.js",
           "apps/mobile/**/*.test.{ts,tsx}",
           "apps/mobile/**/*.test-support.ts",
         ],
         rules: { "effecttsgo/node-builtin-import": "off" },
+      },
+      {
+        // These Node entry points use stderr/stdout as process boundaries, including sidecar IPC.
+        files: ["th2code-app/host/{main,runtime,sidecar}.ts", "th2code-app/scripts/win-quota.ts"],
+        rules: { "effecttsgo/global-console": "off" },
+      },
+      {
+        // The standalone quota probes have no Effect platform clock or scheduler.
+        files: ["th2code-app/adapters/claude.ts", "th2code-app/host/quota.ts"],
+        rules: { "effecttsgo/global-timers": "off" },
+      },
+      {
+        files: ["th2code-app/adapters/claude.ts"],
+        rules: { "effecttsgo/global-date": "off" },
       },
       {
         // Ban vi.mock / vi.doMock / Layer.mock / Proxy doubles / hand-rolled stub bags in tests and testkits; ratchet down the legacy allowlist as suites migrate to Story / scenarios.

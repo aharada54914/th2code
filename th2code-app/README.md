@@ -1,6 +1,6 @@
 # th2code
 
-親と子に異なる AI を割り当て、作業結果と差分を確認できる独立した Electron アプリです。T3 Code の `apps/web` 本体を独自バックエンドに接続し、[MIT ライセンス](THIRD-PARTY.txt)で利用しています。上流のサーバー、T3 Connect、T3 の計測（テレメトリ）は含まず、起動しません。上流の全設定との同等性や、実機での合格は宣言しません。
+親と子に異なる AI を割り当て、作業結果と差分を確認できるデスクトップアプリです。T3 Code の `apps/web` 本体を独自バックエンドに接続し、[MIT ライセンス](THIRD-PARTY.txt)で利用しています。上流のサーバー、T3 Connect、T3 の計測（テレメトリ）は含まず、起動しません。上流の全設定との同等性や、実機での合格は宣言しません。
 
 ## 起動
 
@@ -25,6 +25,106 @@ Electron 本体が未取得なら、同じディレクトリで `node node_modul
 最初は [fixture](fixture/) を別の空フォルダにコピーし、Git の初回コミットを作ってから、アプリでそのフォルダをプロジェクトとして開いてください。続いて **Settings → Providers** を開き、利用する接続ごとに「接続確認」を実行します。確認できた接続のモデルから、親と必要な子を選びます。各 CLI の認証と権限設定が適用されます。テストとレビューを通った変更は作業ツリーに反映されます。
 
 ChatGPT Enterprise を使う場合は、Codex CLI で対象のワークスペースにログインし、**Settings → Providers → Codex → 接続確認** を押してください。Codex がそのアカウントに表示するモデルを取得します。ワークスペースを切り替えた後は、もう一度「接続確認」を押してください。ブラウザーのログインだけでは取得できません。
+
+## Tauri 2 版を試す
+
+現行の既定は引き続き Electron 版（`npm start`）です。Tauri 2 版は展開後のサイズ縮小を目的とした比較・試用向けであり、現行 Electron 版と同じ独自バックエンドおよび `sessions.db` を使用します。
+
+同じ画面で各版を交互に5回ずつ起動した結果です。各セルは **Electron → Tauri 2** の順です。
+
+| 環境                             | 展開後のサイズ | 初期描画までの中央値 | 描画5秒後の推定合計RSSの中央値 |
+| -------------------------------- | -------------: | -------------------: | -----------------------------: |
+| macOS（Apple Silicon）           |   395 → 142 MB |       1.14 → 1.36 秒 |                 918 → 1,945 MB |
+| Windows 11 x64（Azure、4 vCPU）  |   499 → 134 MB |       2.62 → 5.24 秒 |                   686 → 800 MB |
+| Ubuntu 24.04 ARM64（Lima、Xvfb） |   417 → 188 MB |      1.14 → 10.48 秒 |               1,042 → 1,082 MB |
+
+`scripts/benchmark-desktop.py` は毎回新しいプロファイルを使い、起動からホストの状態取得と画面へのボタン追加を経て2回目の描画コールバックまでを測ります。OS のキャッシュは保持します。Windows はワーキングセット、ほかの OS は RSS を使います。どちらもプロセスごとの合計で、共有メモリを重複して数えます。macOS では WebKit の描画・通信・GPU プロセスも含めた推定値です。Ubuntu の仮想マシンでは GPU の利用に制限があります。
+
+3環境とも展開後のサイズは小さくなりました。起動にはより時間がかかり、描画後のメモリ使用量も増えたため、引き続き Electron 版を既定としています。
+
+> **試用時の注意**
+>
+> - Windows の既存 WebView2 プロファイルに保存済みのマイク許可がある場合の挙動は未確認です。
+> - 実マイク録音、実 PC 操作（Freefall / localdive）、実プロバイダでのログイン・実行、パケットキャプチャによる通信監視は本試用版では未検証です。
+> - Electron 版と Tauri 2 版は同じデータディレクトリを使用するため、**同時起動はできません**。必ず片方を終了してから起動してください。
+
+### 前提環境
+
+- Node.js（`LICENSE` ファイルを含む公式配布物・nvm 等。Linux の一部ディストリビューション標準 `/usr/bin/node` はビルド非対応）
+- Rust / Cargo（`src-tauri/Cargo.lock` 準拠）
+- Windows では WebView2 Runtime と Rust 用の C++ ビルド環境
+- Linux では GTK 3 および WebKitGTK 4.1 の開発パッケージ
+
+### ビルド・検証・起動
+
+上記「起動」の依存関係をインストールし、Electron 版を終了してから `th2code-app/` で実行します。
+
+```bash
+# ビルドのみ
+npm run build:tauri
+
+# ビルド + テスト検証（Rust テスト・ブリッジ・設定抽出テスト）
+npm run verify:tauri
+
+# ビルドして起動
+npm run start:tauri
+
+# ビルド済みバイナリを再ビルドせずに起動
+node scripts/tauri.mjs --launch
+```
+
+生成先は OS によって異なります。
+
+- macOS　`release/tauri/th2code.app/Contents/MacOS/th2code`
+- Linux　`release/tauri/bin/th2code`
+- Windows　`release/tauri/th2code.exe`
+
+## Electron 版からの設定移行（任意）
+
+### 自動で引き継がれるデータ（操作不要）
+
+会話履歴およびプロジェクト一覧（`sessions.db`）は、以下のプロファイルディレクトリを Electron 版と Tauri 2 版で共有するため移行操作は不要です。
+
+- macOS　`~/Library/Application Support/th2code`
+- Linux　`~/.config/th2code`（`$XDG_CONFIG_HOME/th2code`）
+- Windows　`%APPDATA%\th2code`
+
+### 手動移行が必要なデータ（`localStorage` 内の設定）
+
+ブラウザ領域に保存されている一部の設定は、Electron 版と Tauri 2 版で保存先が異なるため、必要に応じてエクスポート／インポートします。
+
+- **移行対象**　スレッド名、ピン留め・スヌーズ配置、アーカイブ状態、予算設定、モデル設定（既定・フォールバック・お気に入り・非表示/並び順・プロジェクト別既定）、タイポグラフィ設定
+- **移行対象外（意図的に除外）**　各種権限、接続・認証情報、Freefall / localdive や Decision 2 のオプトイン設定（利用前に設定を確認してください）
+
+### 移行手順
+
+既存のキーは上書きされないため、**Tauri 2 版の初回起動時に実施する**ことを推奨します。
+
+1. `npm run build:tauri` を済ませ、Electron 版および Tauri 2 版を完全に終了します。
+2. 上記プロファイルディレクトリ内の `Local Storage` フォルダを、**プロファイル外の別フォルダへコピー**します（元プロファイル内のフォルダを直接指定すると安全のため拒否されます）。
+3. `th2code-app/` でコピー先から移行用 JSON を書き出します（入出力とも**絶対パス**、出力先は未使用のファイルパスを指定してください）。
+
+   ```bash
+   node scripts/export-electron-preferences.mjs \
+     --from-copy "/path/to/copy/Local Storage" \
+     --out "/path/to/private/preferences.json"
+   ```
+
+   ※ 出力ファイルにはスレッド名などが含まれます。非公開の場所に保管し、取り込み完了後に削除してください。
+
+4. 環境変数 `TH2_IMPORT_PREFS_JSON` に出力 JSON の絶対パスを **1 回だけ**指定して Tauri 2 版を起動します。
+
+   - macOS / Linux
+     ```bash
+     TH2_IMPORT_PREFS_JSON="/path/to/private/preferences.json" node scripts/tauri.mjs --launch
+     ```
+   - Windows（PowerShell）
+     ```powershell
+     $env:TH2_IMPORT_PREFS_JSON="C:\path\to\private\preferences.json"
+     try { node scripts/tauri.mjs --launch } finally { Remove-Item Env:TH2_IMPORT_PREFS_JSON }
+     ```
+
+5. 画面に取り込み完了のダイアログが表示されたら、`preferences.json` と一時コピーした `Local Storage` フォルダを削除します。次回以降は `TH2_IMPORT_PREFS_JSON` を指定せずに通常どおり起動してください。
 
 ## 画面の構成と制限
 

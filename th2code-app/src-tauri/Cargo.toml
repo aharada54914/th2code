@@ -1,0 +1,62 @@
+[package]
+name = "th2code"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "=2.6.3"
+
+[dependencies]
+tauri = { version = "=2.11.5", features = ["custom-protocol"] }
+tauri-plugin-single-instance = "=2.4.4"
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd = { version = "=0.16.0", default-features = false, features = ["common-controls-v6"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "=0.18.2"
+webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+dispatch2 = "=0.3.1"
+objc2 = "=0.6.4"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "NSAlert",
+  "NSApplication",
+  "NSButton",
+  "NSControl",
+  "NSEvent",
+  "NSResponder",
+  "NSView",
+  "NSWindow",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "NSObject",
+  "NSURL",
+  "NSURLRequest",
+  "NSString",
+] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "objc2-app-kit",
+  "block2",
+  "WKUIDelegate",
+  "WKFrameInfo",
+  "WKSecurityOrigin",
+  "WKWebView",
+] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.38.2"
+windows = "=0.61.3"
