@@ -26,6 +26,7 @@ import type {
   Target,
   Tier,
 } from "../contract.ts";
+import { manualEfforts } from "../web-port/shared/efforts.ts";
 import { modelTiers } from "../contract.ts";
 import { Badge } from "~/ui/badge";
 import { Button } from "~/ui/button";
@@ -741,12 +742,9 @@ function App({ initialDraft }: { initialDraft: Draft }) {
   };
   const decisionError = decisionProblem();
   const levelsFor = (m: DraftMember) =>
-    (["low", "medium", "high"] as const).filter(
-      (level) =>
-        (level !== "medium" || m.provider === "codex") &&
-        (m.provider !== "antigravity" || state?.agyRunnable) &&
-        state?.efforts?.[m.provider]?.[m.modelId]?.includes(level),
-    );
+    m.provider === "antigravity" && !state?.agyRunnable
+      ? []
+      : manualEfforts(m.provider, state?.efforts?.[m.provider]?.[m.modelId]);
   const problem =
     validate(draft, state?.project ?? "", state?.models, connections) ??
     (typeof budget === "string"

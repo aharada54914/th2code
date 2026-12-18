@@ -30,7 +30,7 @@ export type Assignment = {
   tier: Tier;
   connectionId: string;
   modelId: string;
-  effort?: "low" | "medium" | "high";
+  effort?: Target["effort"];
   /** 残り割合 0..100。未取得は undefined。 */
   quota?: number;
   reason: string;
@@ -41,7 +41,7 @@ export type RouteReport = {
 };
 export type Attachment = { mimeType: string; data: string };
 export type Target = {
-  effort?: "low" | "medium" | "high";
+  effort?: string;
   provider: Provider;
   connectionId: string;
   modelId: string;

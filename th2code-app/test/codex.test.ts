@@ -4,7 +4,9 @@ import { codex } from "../adapters/codex.ts";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import type { Job, Context } from "../contract.ts";
+import { command } from "../host/engine.ts";
+import { levelsFor } from "../web-port/commands.ts";
+import type { Job, Context, State } from "../contract.ts";
 
 test(
   "A16 Codex stdio pagination, final message, rejection, no fallback and seven protocol traces",
@@ -27,12 +29,14 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
  if(m==='account/read') reply({account:{type:'chatgpt',planType:process.env.PLAN}})
  if(m==='model/list' && process.env.PLAN==='enterprise'){
    if(p.includeHidden!==false)process.exit(1)
-   return reply({data:[{model:p.cursor?'work-b':'work-a'},{model:'internal',hidden:true}],nextCursor:p.cursor?null:'next'})
+   const levels=p.cursor?['low','max']:['low','medium','high','xhigh','max','ultra','persistent']
+   return reply({data:[{model:p.cursor?'work-b':'work-a',supportedReasoningEfforts:levels.map(reasoningEffort=>({reasoningEffort}))},{model:'internal',hidden:true}],nextCursor:p.cursor?null:'next'})
  }
  if(m==='config/read') reply({config:{...process.env.STATS_ENABLED ? {analytics:{enabled:true},feedback:{enabled:true},otel:{exporter:'otlp-http'}} : {},mcp_servers:{},web_search:'disabled',agents:{enabled:false},features:Object.fromEntries(process.argv.slice(2).flatMap((a,i)=>a==='--disable'?[[process.argv[i+3],false]]:[]))}})
  if(m==='model/list') reply({data:[{model:p.cursor?'two':'one',supportedReasoningEfforts:[{reasoningEffort:'low'}]}],nextCursor:p.cursor?null:'n'})
  if(m==='thread/start')reply({model:p.model,thread:{id:'a'},modelProvider:'openai',sandbox:{type:'readOnly',networkAccess:false}})
  if(m==='turn/start'){
+ if(process.env.PLAN==='enterprise' && p.effort!=='persistent')process.exit(1)
  if(p.input[0].text==='effort' && p.effort!=='low')process.exit(1)
  if('approvalPolicy' in p)process.exit(1)
  reply({turn:{id:'b'}})
@@ -76,11 +80,51 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
       tool: async () => assert.fail(),
     };
     assert.deepEqual(await codex.models(c), ["one", "two"]);
-    await t.test("ChatGPT Enterprise では全ページから表示対象のモデルだけを取得する", async () => {
-      assert.deepEqual(await codex.models({ ...c, env: { ...c.env, PLAN: "enterprise" } }), [
-        "work-a",
-        "work-b",
+    await t.test("ChatGPT Enterprise の表示モデルごとに推論レベルを選択・送信する", async () => {
+      const offered: Record<string, string[]> = {};
+      const enterprise: Context = {
+        ...c,
+        env: { ...c.env, PLAN: "enterprise" },
+        reportEfforts(model, levels) {
+          offered[model] = levels;
+        },
+        emit() {},
+        reportTokens: undefined,
+        invalidatePermission: undefined,
+      };
+      assert.deepEqual(await codex.models(enterprise), ["work-a", "work-b"]);
+      const state = { efforts: { codex: offered } } as State;
+      const target = {
+        provider: "codex",
+        connectionId: "codex",
+        modelId: "work-a",
+        effort: "persistent",
+      } as const;
+      assert.deepEqual(levelsFor(state, target), [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent",
       ]);
+      const other = { ...target, modelId: "work-b" };
+      assert.deepEqual(levelsFor(state, other), ["low", "max"]);
+      const start = (connectionId: string) => ({
+        type: "start",
+        task: "enterprise",
+        members: [{ role: "lead", target: { ...target, connectionId }, paths: [], seconds: 10 }],
+      });
+      assert.equal(command.safeParse(start("claude-code")).success, false);
+      const cmd = command.parse(start("codex"));
+      assert.ok(cmd.type === "start");
+      const job = { target: cmd.members[0]!.target, task: cmd.task } as Job;
+      assert.equal(await codex.run(job, enterprise), "final");
+      await assert.rejects(
+        codex.run({ ...job, target: other }, enterprise),
+        /指定した推論レベルを利用できません/,
+      );
     });
     await t.test("統計・フィードバック・OTel の有効設定でも接続できる", async () => {
       assert.deepEqual(await codex.models({ ...c, env: { ...c.env, STATS_ENABLED: "1" } }), [

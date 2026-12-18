@@ -1,4 +1,5 @@
 import type { Bridge, Budget, Connection, Decision, Member, State, Target } from "../contract.ts";
+import { manualEfforts } from "./shared/efforts.ts";
 
 export type TeamDraft = {
   project: string;
@@ -153,10 +154,7 @@ export function teamModels(state: State) {
 
 export function levelsFor(state: State, target: Target) {
   const supported = state.efforts?.[target.connectionId as Connection]?.[target.modelId];
-  return (["low", "medium", "high"] as const).filter(
-    (level) =>
-      (level !== "medium" || target.connectionId === "codex") && supported?.includes(level),
-  );
+  return manualEfforts(target.connectionId as Connection, supported);
 }
 
 const describe = (t: Target) => [t.connectionId, t.modelId, t.effort].filter(Boolean).join(" / ");

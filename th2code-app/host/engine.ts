@@ -14,6 +14,7 @@ import type {
   Job,
   Target,
 } from "../contract.ts";
+import { effortPattern } from "../web-port/shared/efforts.ts";
 import { Workspace, isSuite } from "./files.ts";
 import { RequestBudget, budgetSchema } from "./budget.ts";
 import { Store } from "./store.ts";
@@ -24,9 +25,17 @@ const targetSchema = z.strictObject({
   connectionId: text,
   modelId: text,
 });
-const effortTarget = targetSchema.extend({
-  effort: z.enum(["low", "medium", "high"]).optional(),
-});
+const effortTarget = targetSchema
+  .extend({
+    effort: z.string().regex(effortPattern).optional(),
+  })
+  .refine(
+    (t) =>
+      t.effort === undefined ||
+      ["low", "medium", "high"].includes(t.effort) ||
+      (t.provider === "codex" && t.connectionId === "codex"),
+    { path: ["effort"], message: "追加の推論レベルは Codex 専用です" },
+  );
 type EffortTarget = z.infer<typeof effortTarget>;
 const mediumMessage = "medium は Codex 専用です";
 const codexMedium = (t: EffortTarget) =>

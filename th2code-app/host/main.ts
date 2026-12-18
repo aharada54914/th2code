@@ -21,6 +21,7 @@ import { AgySignInRequiredError } from "../adapters/agy.ts";
 import { agyRunnable } from "../adapters/agy-profile.ts";
 import { registry } from "./providers.ts";
 import type { State, Connection } from "../contract.ts";
+import { effortPattern } from "../web-port/shared/efforts.ts";
 declare const TEST_PROJECT: string;
 function probeError(err: unknown) {
   try {
@@ -291,7 +292,7 @@ else
             if (typeof model === "string" && Array.isArray(list))
               reported.set(
                 model,
-                [...new Set(list)].filter((e) => typeof e === "string" && /^[a-z]{1,16}$/.test(e)),
+                [...new Set(list)].filter((e) => typeof e === "string" && effortPattern.test(e)),
               );
           };
           try {

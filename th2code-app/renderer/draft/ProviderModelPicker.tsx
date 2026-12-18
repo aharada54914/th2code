@@ -11,7 +11,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import type { Connection, Tier } from "../../contract";
+import type { Connection } from "../../contract";
 import { Button } from "~/ui/button";
 import { Empty, EmptyDescription } from "~/ui/empty";
 
@@ -32,11 +32,11 @@ type PickerProps = {
   probing: (connection: Connection) => boolean;
   onProbe: (connection: Connection) => void;
   onSelect: (connection: Connection, model: string) => void;
-  levels: Tier[];
-  tierLabels: Record<Tier, string>;
-  effort?: Tier;
+  levels: string[];
+  tierLabels: Record<string, string>;
+  effort?: string;
   effortDisabled: boolean;
-  onEffort: (level?: Tier) => void;
+  onEffort: (level?: string) => void;
 };
 
 export function ProviderModelPicker(props: PickerProps) {
@@ -98,7 +98,7 @@ export function ProviderModelPicker(props: PickerProps) {
           <option value="">公式既定</option>
           {props.levels.map((level) => (
             <option value={level} key={level}>
-              {props.tierLabels[level]}
+              {props.tierLabels[level] ?? level}
             </option>
           ))}
         </select>
