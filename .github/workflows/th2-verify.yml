@@ -1,0 +1,56 @@
+name: th2code verification
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'aharada54914/th2code'
+    name: th2code / ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [formal, offline, privacy]
+    defaults:
+      run:
+        working-directory: th2code-app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify TypeScript contracts, TLA+ models and implementation mutations
+        if: matrix.suite == 'formal'
+        env:
+          TH2_PROOF_HOME: ${{ runner.temp }}/th2-verifiers
+        run: |
+          npm run setup:formal
+          npm run verify:formal
+      - name: Restore pinned web inputs and Electron
+        if: matrix.suite != 'formal'
+        run: |
+          (cd .. && npm exec --yes --ignore-scripts --package=pnpm@12.26.0 -- pnpm --filter @t3tools/web... --filter @t3tools/monorepo install --frozen-lockfile --ignore-scripts)
+          node node_modules/electron/install.js
+          command -v xvfb-run
+          command -v xauth
+      - name: Offline regression suite
+        if: matrix.suite == 'offline'
+        run: xvfb-run -a npm run verify:offline
+      - name: Audit production inputs, bundles, storage and Chromium requests
+        if: matrix.suite == 'privacy'
+        run: |
+          node --test web-port/tracking.test.mjs
+          xvfb-run -a npm run verify:desktop

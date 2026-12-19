@@ -187,3 +187,23 @@ node scripts/privacy.mjs
 `npm run verify:checks` は本体と Web 画面の型検査、lint、テストを実行します。Web 画面はリポジトリ側の依存関係も参照します。キャッシュを作業ツリー内に復元できるよう、別の作業ツリーの `node_modules` へのリンクは避け、ルートで `pnpm install --frozen-lockfile`、このディレクトリで `npm ci` を実行してください。
 
 オフラインの検証一式は `npm run verify:offline` で実行できます。端末固有の検証記録や認証情報は含みません。
+
+### 本流から取り込むときの検証
+
+[GitHub Actions](../.github/workflows/th2-verify.yml) は PR、マージキュー、main への push、手動実行で形式検証、オフライン試験、プライバシー検査を独立して実行します。変更パスによる除外はありません。上流を自動マージする処理はありません。
+
+手元では Linux x64、Node.js 26.14.0、Git、Python 3、Xvfb、xauth、Electron のライブラリとサンドボックスが使える一般ユーザー環境を用意します。リポジトリのルートで次を実行してください。
+
+```sh
+npm exec --yes --ignore-scripts --package=pnpm@12.26.0 -- pnpm --filter @t3tools/web... --filter @t3tools/monorepo install --frozen-lockfile --ignore-scripts
+cd th2code-app
+npm ci --ignore-scripts --no-audit --no-fund
+node node_modules/electron/install.js
+export TH2_PROOF_HOME="$HOME/.cache/th2-verifiers-0.0.12"
+npm run setup:formal
+xvfb-run -a npm run verify:upstream
+```
+
+依存関係と[検証ツール](formal/README.md)の取得には通信が必要です。準備済みの環境では同じ変数を設定し、最後のコマンドだけで再検証できます。試験には一時プロファイルと模擬プロバイダーを使い、実アカウントの鍵は不要です。Linux 以外の OS 固有の試験や実機の音声認識などは、それぞれの環境で別途確認してください。
+
+`npm run verify:desktop` で配布用 Web 画面の検査を単独実行できます。取り込み後のコード、ビルド入力、生成物から T3 の活動報告、追跡用 ID、計測 SDK、外部接続経路を検査します。設定画面ではブラウザーの保存キーと Chromium の通信記録も確認します。試験用の通信記録は一時ディレクトリ内で破棄します。既知のパターンと試験した操作が対象で、未知の収集方法や OS 全体の通信を網羅する保証はありません。
