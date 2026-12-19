@@ -207,3 +207,22 @@ xvfb-run -a npm run verify:upstream
 依存関係と[検証ツール](formal/README.md)の取得には通信が必要です。準備済みの環境では同じ変数を設定し、最後のコマンドだけで再検証できます。試験には一時プロファイルと模擬プロバイダーを使い、実アカウントの鍵は不要です。Linux 以外の OS 固有の試験や実機の音声認識などは、それぞれの環境で別途確認してください。
 
 `npm run verify:desktop` で配布用 Web 画面の検査を単独実行できます。取り込み後のコード、ビルド入力、生成物から T3 の活動報告、追跡用 ID、計測 SDK、外部接続経路を検査します。設定画面ではブラウザーの保存キーと Chromium の通信記録も確認します。試験用の通信記録は一時ディレクトリ内で破棄します。既知のパターンと試験した操作が対象で、未知の収集方法や OS 全体の通信を網羅する保証はありません。
+
+### オフライン試験で音声・映像と OS 固有の処理を確認する
+
+Linux の CI では、FFmpeg と FFprobe で映像・音声のテストデータを作り、模擬送信先で SDK のリクエストを検査します。日本語の文字起こしには Open JTalk の合成音声と実際の whisper.cpp を使います。マイクや API キーは不要です。
+
+Ubuntu では起動用の依存関係に加え、`build-essential`、`cmake`、`curl`、`ffmpeg`、`open-jtalk`、`open-jtalk-mecab-naist-jdic` を用意します。`th2code-app` から次を実行してください。
+
+```sh
+voice="$HOME/.cache/th2-offline-voice-1.9.6"
+bash scripts/setup-offline-voice.sh "$voice"
+TH2_WHISPER_CLI="$voice/build/bin/whisper-cli" \
+TH2_WHISPER_MODEL="$voice/tiny.bin" \
+TH2_VOICE_SAMPLE="$voice/sample.wav" \
+xvfb-run -a npm run verify:offline
+```
+
+初回の準備だけ GitHub から [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6)、[多言語 tiny モデルのミラー](https://github.com/Yumi-Lab/whisper-models/releases/tag/v1)、[HTS Voice Mei](https://github.com/r9y9/pyopenjtalk/blob/0f0fc44e782a8134cd9a51d80b57b48a7c95bb80/pyopenjtalk/htsvoice/LICENSE_mei_normal.htsvoice)（MMDAgent Project Team、名古屋工業大学、CC BY 3.0）を取得し、SHA-256 を照合します。生成した音声とツールはリポジトリ外に置きます。再実行時は準備スクリプトを省略できます。
+
+Linux でスキップされる macOS・Windows 固有の試験は、GitHub Actions の各 OS で実行します。対象は CLI の探索、Antigravity のプロファイル分離、子プロセスの終了処理、macOS のキーチェーン用環境変数です。

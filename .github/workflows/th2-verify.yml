@@ -49,11 +49,53 @@ jobs:
           command -v xvfb-run
           command -v xauth
           xvfb-run -a node_modules/electron/dist/electron --version
+      - name: Prepare synthetic Japanese audio and standalone Whisper
+        if: matrix.suite == 'offline'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg open-jtalk open-jtalk-mecab-naist-jdic
+          bash scripts/setup-offline-voice.sh "$RUNNER_TEMP/voice"
       - name: Offline regression suite
         if: matrix.suite == 'offline'
+        env:
+          TH2_WHISPER_CLI: ${{ runner.temp }}/voice/build/bin/whisper-cli
+          TH2_WHISPER_MODEL: ${{ runner.temp }}/voice/tiny.bin
+          TH2_VOICE_SAMPLE: ${{ runner.temp }}/voice/sample.wav
         run: xvfb-run -a npm run verify:offline
       - name: Audit production inputs, bundles, storage and Chromium requests
         if: matrix.suite == 'privacy'
         run: |
           node --test web-port/tracking.test.mjs
           xvfb-run -a npm run verify:desktop
+
+  native:
+    if: github.repository == 'aharada54914/th2code'
+    name: th2code / offline (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    defaults:
+      run:
+        working-directory: th2code-app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: th2code-app
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/prepare-job.mjs
+      - name: Verify native CLI discovery and isolated ACP profiles
+        run: node --import tsx --test test/agy-binary.test.ts test/agy-profile.test.ts
+      - name: Verify macOS child cleanup and Keychain environment
+        if: runner.os == 'macOS'
+        run: node --import tsx --test test/mac-orphan.test.ts test/claude-login.test.ts
+      - name: Verify Windows Job ownership and cleanup
+        if: runner.os == 'Windows'
+        run: node --import tsx --test test/windows-job.test.ts
