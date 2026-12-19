@@ -2,6 +2,7 @@ import * as NodeAssert from "node:assert/strict";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { pathToFileURL } from "node:url";
 import { _electron as electron } from "playwright";
 import { Store } from "../host/store.ts";
 
@@ -79,8 +80,14 @@ async function launch(check) {
     page.setDefaultTimeout(8000);
     page.on("websocket", () => failures.add("WebSocket"));
     assert.equal(await app.evaluate(({ app }) => app.getPath("userData")), profile);
-    await page.waitForURL("file:**", { waitUntil: "domcontentloaded" });
-    assert(page.url().startsWith("file:"));
+    // The initial bundle load belongs to startup, not the per-action deadline.
+    const appPath = await app.evaluate(({ app }) => app.getAppPath());
+    const entry = pathToFileURL(join(appPath, "dist", "index.html")).href;
+    await page.waitForURL((url) => url.href === entry, {
+      waitUntil: "domcontentloaded",
+      timeout: 18000,
+    });
+    assert.equal(page.url(), entry);
     const saved = await page.evaluate(async () => {
       const state = await window.th2.send({ type: "state" });
       return state.sessions.map(({ id, task, status }) => ({ id, task, status }));
