@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Bot,
@@ -26,7 +26,7 @@ import {
   compileResolvedKeybindingRule,
 } from "@t3tools/shared/keybindings";
 import { sanitizeNewRefName } from "@t3tools/shared/git";
-import { terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
+import { normalizeTerminalOutput, terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
 import { findThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
 import {
   api,
@@ -405,6 +405,12 @@ function Tools({
   const [title, setTitle] = useState("");
   const [answer, setAnswer] = useState("");
   const job = jobs.find((row) => row.id === jobId) ?? jobs[0];
+  const rawOutput = job?.output;
+  const output = useMemo(() => {
+    if (!rawOutput) return "";
+    // Apply terminal cursor motion before removing styling. Preserve the full job history limit.
+    return terminalOutputPlainText(normalizeTerminalOutput(rawOutput, 256000).text);
+  }, [rawOutput]);
   const serial = useRef(0);
   useEffect(() => {
     if (!show || !root) return;
@@ -507,7 +513,6 @@ function Tools({
   };
   if (page === "keys") return <KeyEditor />;
   if (!root) return <p>「開く」から作業するフォルダーを選択してください。</p>;
-  const output = job && terminalOutputPlainText(job.output);
   const lines =
     page !== "history"
       ? []
