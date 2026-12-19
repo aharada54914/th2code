@@ -14,7 +14,9 @@ jobs:
   verify:
     if: github.repository == 'aharada54914/th2code'
     name: th2code / ${{ matrix.suite }}
-    runs-on: ubuntu-24.04
+    # The desktop suite needs Chromium's unprivileged namespace sandbox.
+    # Use the compatible runner image without changing kernel settings or using --no-sandbox.
+    runs-on: ${{ matrix.suite == 'formal' && 'ubuntu-24.04' || 'ubuntu-22.04' }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -46,6 +48,7 @@ jobs:
           node node_modules/electron/install.js
           command -v xvfb-run
           command -v xauth
+          xvfb-run -a node_modules/electron/dist/electron --version
       - name: Offline regression suite
         if: matrix.suite == 'offline'
         run: xvfb-run -a npm run verify:offline
