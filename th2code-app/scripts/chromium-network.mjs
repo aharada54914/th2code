@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export const t3Host = /(?:^|\.)(?:t3\.(?:codes?|chat|tools|gg)|t3code\.(?:app|com|dev))$/i;
+export const t3Host = /(?:^|\.)(?:t3\.(?:codes?|chat|tools|gg)|t3code\.(?:app|com|dev|codes?))$/i;
 // Shared hosts are not evidence on their own. Inspect only the request path,
 // never a query string, a redirect target embedded in text or a DNS label.
 export function t3Route(host, path) {

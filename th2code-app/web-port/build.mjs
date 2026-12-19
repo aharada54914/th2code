@@ -1,3 +1,4 @@
+import { assertNoTracking } from "../scripts/tracking.mjs";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
@@ -244,12 +245,17 @@ const assets = {
     ctx.onLoad({ filter: /\.tsx?$/ }, ({ path }) => {
       const file = path.replaceAll("\\", "/");
       const loader = extname(path).slice(1);
+      const checked = (contents) => {
+        assertNoTracking(file, contents);
+        return { contents, loader };
+      };
       if (path.startsWith(packages + sep)) {
-        return { contents: isolatedSource(file, read(path)), loader };
+        return checked(isolatedSource(file, read(path)));
       }
       if (path === join(port, "session.ts")) {
-        return { contents: actionSource(file, archiveSource(file, read(path))), loader };
+        return checked(actionSource(file, archiveSource(file, read(path))));
       }
+      if (path.startsWith(port + sep)) return checked(read(path));
       if (!path.startsWith(src + sep)) return;
       let source = settingsSource(file, read(path));
       source = licenseSource(file, source);
@@ -265,6 +271,7 @@ const assets = {
       source = voiceSource(file, source);
       source = wasmSource(file, source);
       source = isolatedSource(file, source);
+      assertNoTracking(file, source);
       if (path === join(src, "components/files/pdfDocument.ts")) source = pdfAssets(source);
       const imports = [];
       source = source.replace(/new URL\("([^"]+\.worker\.ts)", import\.meta\.url\)/g, (_, name) => {

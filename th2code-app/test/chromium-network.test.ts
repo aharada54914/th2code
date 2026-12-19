@@ -29,6 +29,7 @@ test("T3 destinations fail, including DNS attempts and redirects", () => {
     { redirect_url: "https://t3code.dev/" },
     { host: "relay.t3code.app:443" },
     { hostname: "t3code.com." },
+    { hostname: "ingest.t3code.codes" },
     { host_and_port: "t3.code:80" },
   ]) {
     assert.throws(

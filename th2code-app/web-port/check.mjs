@@ -1,3 +1,4 @@
+import { chromiumNetwork, checkChromium } from "../scripts/chromium-network.mjs";
 import * as NodeAssert from "node:assert/strict";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -280,6 +281,7 @@ async function checkHostSwitch(page, panel) {
 
 async function run(feature, names, dir, saved, restart = false) {
   const mode = feature ? `${feature}-fixture` : restart ? "production-restart" : "production";
+  const networkLog = join(dir, mode + ".netlog");
   let app;
   const failures = new Set();
   let section = "startup";
@@ -331,6 +333,7 @@ async function run(feature, names, dir, saved, restart = false) {
       args: [
         `--user-data-dir=${profile}`,
         "--lang=en-US",
+        "--log-net-log=" + networkLog,
         "--disable-background-networking",
         "--host-resolver-rules=MAP * ~NOTFOUND",
         ...(executablePath ? [] : [target]),
@@ -365,6 +368,18 @@ async function run(feature, names, dir, saved, restart = false) {
     const modal = page.locator("[data-app-modal]");
     const panel = modal.locator('[data-workspace-area="settings"]');
     async function checkPrivacy() {
+      if (
+        await page.evaluate(() =>
+          [localStorage, sessionStorage].some((storage) =>
+            Object.keys(storage).some((key) =>
+              /backgroundActivity\.clientId|posthog|telemetry|analytics[._-]?device|distinct[._-]?id/i.test(
+                key,
+              ),
+            ),
+          ),
+        )
+      )
+        fail("unexpected tracking identifier in browser storage");
       if (
         /T3\s*Connect|telemetry|テレメトリ/i.test(await page.locator("body").innerText()) ||
         (await page
@@ -596,6 +611,18 @@ async function run(feature, names, dir, saved, restart = false) {
     }
   } finally {
     await app?.close();
+    if (app) {
+      const report = chromiumNetwork(readFileSync(networkLog, "utf8"), null);
+      checkChromium(report, false);
+      assert.equal(report.externalURLs, 0, "Unexpected external traffic in offline UI");
+      console.log(
+        mode,
+        "Chromium network events",
+        report.events,
+        "external URLs",
+        report.externalURLs,
+      );
+    }
     console.log(
       `${mode} assertions completed ${completed}/${names.length}, actionable ${actionable}`,
     );

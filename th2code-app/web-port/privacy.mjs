@@ -66,6 +66,7 @@ export function privacySource(path, source) {
       );
       break;
     case "packages/client-runtime/authorization/remote.ts":
+      source = source.replace('import { hashTelemetryId } from "@t3tools/shared/telemetryId";', "");
       cut(
         "const clientMetadataTokenExchangeFields =",
         "export const issueWebSocketTicketWithFallback",

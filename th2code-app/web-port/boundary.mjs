@@ -7,6 +7,7 @@ const web = resolve(import.meta.dirname, "../../apps/web/src");
 const packages = resolve(import.meta.dirname, "../../packages");
 const redirects = new Map([
   ["@clerk/react", "offline"],
+  [resolve(packages, "client-runtime/src/rpc/backgroundActivity"), "activity"],
   ["@t3tools/shared/cliRelease", "release"],
   ["@t3tools/shared/connectAuth", "offline"],
   ["@t3tools/shared/providerAuthReturnUrl", "offline"],
@@ -24,6 +25,7 @@ function redirectWeb(target, ...sources) {
   for (const source of sources) redirects.set(resolve(web, source), target);
 }
 
+redirectWeb("activity", "lib/backgroundActivityReporter");
 redirectWeb("links", "branding", "legalLinks");
 redirectWeb("runtime", "lib/runtime");
 redirectWeb("platform", "connection/platform");

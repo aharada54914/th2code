@@ -1,3 +1,4 @@
+import { assertNoTracking, normalize } from "../scripts/tracking.mjs";
 import * as NodeAssert from "node:assert/strict";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -62,17 +63,6 @@ const rules = [
     /(?:(?<!new )\burl\(\s*|@import\s+|\b(?:src|srcset|poster|action)\s*[:=]\s*)["'\x60]?(?:https?:)?\/\//gi,
   ],
 ];
-function normalize(text) {
-  return text
-    .replace(
-      /\\+(?:x([\da-f]{2})|u([\da-f]{4})|u\{([\da-f]{1,6})\}|(\/))|%([\da-f]{2})/gi,
-      (match, x, u, code, separator, percent) => {
-        const n = parseInt(x ?? u ?? code ?? percent, 16);
-        return separator ?? (n >= 32 && n < 127 ? String.fromCharCode(n) : match);
-      },
-    )
-    .replace(/["'\x60][ \t]*\+[ \t]*["'\x60]/g, "");
-}
 for (const sample of [
   "https://ingest.t3.codes",
   "wss://relay.t3code.dev",
@@ -240,6 +230,7 @@ for (const sample of [
   assert.notEqual(networkMatches(sample).length, 0, sample);
 
 function scan(name, source, original = source) {
+  assertNoTracking(name, source);
   const text = normalize(source)
     .replace(/^(?:[ \t]*\/\/[^\n]*|[ \t]*\/\*\*[^\n]*?\*\/[ \t]*)$/gm, (comment) =>
       comment.replace(/electron-updater/g, "updater documentation"),
@@ -304,6 +295,7 @@ for (const key of entries) {
     forbidden.test(path) ||
     forbidden.test(local) ||
     service.test(local) ||
+    /\/(?:backgroundActivityReporter|rpc\/backgroundActivity|telemetryId)\.ts$/.test(local) ||
     !/^(?:web-port\/|\.\.\/(?:apps\/web\/(?:src\/|gt\.config\.json$)|packages\/[^/]+\/src\/|node_modules\/|assets\/prod\/t3-black-web-apple-touch-180\.png$))/.test(
       local,
     )

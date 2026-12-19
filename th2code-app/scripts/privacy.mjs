@@ -1,3 +1,4 @@
+import { assertNoTracking } from "./tracking.mjs";
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -73,7 +74,9 @@ function check(path) {
     return;
   }
   const data = readFileSync(path);
-  const match = detect(data.toString("utf8"));
+  const text = data.toString("utf8");
+  assertNoTracking(path, text);
+  const match = detect(text);
   if (match) throw Error("収集・接続コードを検出 " + path + " " + match[0]);
   files[path] = createHash("sha256").update(data).digest("hex");
 }

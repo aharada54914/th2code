@@ -40,6 +40,20 @@ try {
     if (expected) assert.ok(r.stderr.includes(expected), r.stderr);
   }
   check();
+  for (const [path, sample, rule] of [
+    ["host/main.ts", "analytics.identify(profile)", "event collection"],
+    [
+      "dist/preload.cjs",
+      'localStorage.setItem("t3.backgroundActivity.clientId", id)',
+      "activity report",
+    ],
+    ["dist/ui.js", "request(WS_METHODS.serverReportClientActivity, payload)", "activity report"],
+  ]) {
+    appendFileSync(join(cwd, path), "\n" + sample);
+    check("Blocked " + rule);
+    cpSync(path, join(cwd, path));
+    console.log("A10 rejected", rule, path);
+  }
   for (const [path, msg] of [
     ["native/mac-job.c", "macOS 管理機能の再監査"],
     ["scripts/build-mac-job.mjs", "macOS 管理機能の再監査"],
