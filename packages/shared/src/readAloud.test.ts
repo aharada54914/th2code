@@ -198,6 +198,11 @@ it("locates a spoken word by markdown range and by its repeats in the block", ()
     start: speech.text.indexOf("saw"),
     end: speech.text.indexOf("saw") + 3,
   });
+  const ar = "قال (هل فشل؟)نعم، كان مشغولا.";
+  expect(spokenWordAt(ar, ar.indexOf("نعم"))).toEqual({
+    start: ar.indexOf("نعم"),
+    end: ar.indexOf(" كان"),
+  });
 });
 
 it("cues a file's name and lines where its path holds them, and leaves out the words only said", () => {
@@ -434,6 +439,10 @@ it("splits long replies without losing content or cutting surrogate pairs", () =
   const padded = `  ${text}\n`;
   for (const span of splitReadAloudSpans(padded, 20))
     expect(padded.slice(span.start, span.start + span.text.length)).toBe(span.text);
+  expect(splitReadAloudText('He said "Done." Then we (all) left.', 23)).toEqual([
+    'He said "Done."',
+    "Then we (all) left.",
+  ]);
   const zh = "我修复了这个错误。测试全部通过。现在可以合并了。";
   expect(splitReadAloudText(zh, 20)).toEqual([
     "我修复了这个错误。测试全部通过。",
@@ -451,6 +460,11 @@ it("splits long replies without losing content or cutting surrogate pairs", () =
   expect(splitReadAloudText(bn, 18)).toEqual(["টেস্ট শেষ।", "এবার কোড দেখো।"]);
   const ar = "هل فشل الاختبار؟ هل كان المنفذ مشغولا الآن؟";
   expect(splitReadAloudText(ar, 30)).toEqual(["هل فشل الاختبار؟", "هل كان المنفذ مشغولا الآن؟"]);
+  // Audio spans must split at a space: alignment drops a word a span boundary cuts through.
+  expect(splitReadAloudText("هل فشل الاختبار؟نعم كان المنفذ مشغولا", 30)).toEqual([
+    "هل فشل الاختبار؟نعم كان",
+    "المنفذ مشغولا",
+  ]);
 });
 
 it("picks speech up from the start of a word's sentence, unless that runs too long", () => {
@@ -461,9 +475,16 @@ it("picks speech up from the start of a word's sentence, unless that runs too lo
   for (const [spoken, word, sentence] of [
     ['It says "Done." Restart the server.', "server", "Restart"],
     ['It asks (“Ready?”) "Run the tests."', "tests", '"Run'],
+    ["Fue «¿Listo?» Después seguimos.", "seguimos", "Después"],
+    ["„Fertig!“ Danach läuft der Test.", "Test", "Danach"],
+    ["Il dit « Terminé ! » Reprenez le test.", "test", "Reprenez"],
+    ["Il dit « Terminé !\u202f» Reprenez.", "Reprenez", "Reprenez"],
+    ["Done. “Next now.”", "now", "“Next"],
     ["测试通过了。现在可以合并。", "合并", "现在"],
     ["「成功！」次に進みます。", "進み", "次に"],
     ["هل فشل الاختبار؟ نعم، كان المنفذ مشغولا.", "المنفذ", "نعم"],
+    ["هل فشل الاختبار؟نعم، كان المنفذ مشغولا.", "المنفذ", "نعم"],
+    ['قال "هل فشل؟" نعم، كان المنفذ مشغولا.', "المنفذ", "نعم"],
     ["ٹیسٹ ناکام ہوا۔ سرور دوبارہ شروع کریں۔", "دوبارہ", "سرور"],
     ["টেস্ট শেষ। এবার কোড দেখো।", "কোড", "এবার"],
     ["श्लोक समाप्त॥ अब आगे पढ़ें॥", "आगे", "अब"],

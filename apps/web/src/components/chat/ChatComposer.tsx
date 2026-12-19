@@ -7,6 +7,7 @@ import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferenc
 import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { isPreviewFocused } from "../../lib/previewFocus";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import {
   draftRuntimeModeLimitsInstance,
@@ -20,6 +21,7 @@ import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
+  containsPastedProviderKey,
   importPastedComposerText,
   type PastedComposerClipboard,
   readPastedComposerClipboard,
@@ -1417,7 +1419,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       // A background composer takes no paste-to-focus, so it arms only for its own focus.
       if (
         (activeElement instanceof Node && composerFormRef.current?.contains(activeElement)) ||
-        (!blocksPasteToFocus && !backgroundThread)
+        (!blocksPasteToFocus && !backgroundThread && !isPreviewFocused(view.document))
       ) {
         armPasteAsTextShortcut();
       }
@@ -3845,6 +3847,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const pickComposerFolderStable = useStableCallback(pickComposerFolder);
 
+  const blockProviderKeyPaste = useStableCallback((text: string) => {
+    if (!containsPastedProviderKey(text)) return false;
+    toastManager.add({
+      type: "warning",
+      title: gt`Paste blocked. Remove the API key and try again.`,
+    });
+    return true;
+  });
+
   const onComposerPaste = (
     event: React.ClipboardEvent<HTMLElement>,
     readClipboard: (plainTextOnly: boolean) => PastedComposerClipboard,
@@ -3872,6 +3883,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     const plainText = event.clipboardData.getData("text/plain");
+    if (event.clipboardData.files.length === 0 && blockProviderKeyPaste(plainText)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const paste = readClipboard(bypassAutoAttachment);
     const pastedContext = Boolean(paste.context?.records.length);
     // A copied draft brings its pictures and files as records; the clipboard's copies would repeat them.
@@ -4226,6 +4242,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (!canInsertComposerText) return false;
         const shortcutArmed = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
         const bypassAutoAttachment = options.bypassAutoAttachment || shortcutArmed;
+        if (blockProviderKeyPaste(clipboardData.getData("text/plain"))) return true;
         if (composerEditorRef.current?.pasteAtCodeBlockEnd(clipboardData)) return true;
         const paste = readPastedComposerClipboard(
           clipboardData,
@@ -4471,6 +4488,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       fileStagingLimit,
       gt,
       addComposerFoldersStable,
+      blockProviderKeyPaste,
       canInsertComposerText,
       foldPastedText,
       composerDraftTarget,

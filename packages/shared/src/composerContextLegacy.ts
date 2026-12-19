@@ -156,7 +156,10 @@ function elementRecord(entry: ParsedEntry, index: number): ElementContextRecord 
   };
 }
 
-function previewRecord(body: string, index: number): PreviewAnnotationContextRecord | null {
+export function legacyPreviewRecord(
+  body: string,
+  index: number,
+): PreviewAnnotationContextRecord | null {
   const lines = body.split("\n");
   // Preserve multiline comments, including blank lines and markup, until the next field or context block.
   const FIELD_PREFIXES = ["Preview annotation:", "Id: ", "Page: ", "Comment: ", "Targets: "];
@@ -201,7 +204,7 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
       elements.push(details);
     }
   }
-  return {
+  const record = {
     version: 1,
     contextId: legacyId("preview-annotation", index),
     kind: "preview-annotation",
@@ -213,7 +216,9 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
     targetSummary: read("Targets: "),
     styleChanges,
     ...(elements.length > 0 ? { elements } : {}),
-  };
+  } satisfies PreviewAnnotationContextRecord;
+  const hasFields = page || record.annotationId || record.comment || record.targetSummary;
+  return hasFields || styleChanges.length > 0 || elements.length > 0 ? record : null;
 }
 
 function unescapeAttribute(value: string): string {
@@ -399,7 +404,7 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     .filter((record) => record !== null);
   const previews: PreviewAnnotationContextRecord[] = [];
   for (const [index, previewBody] of previewBodies.entries()) {
-    const record = previewRecord(previewBody, index + 1);
+    const record = legacyPreviewRecord(previewBody, index + 1);
     if (record === null) return { text, records: [] };
     previews.push(record);
   }

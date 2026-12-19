@@ -109,6 +109,26 @@ async function exercise(page) {
   assert.equal(initial.project, project);
   await page.reload();
   await projectDraft(page, project);
+  const draft = page.getByTestId("composer-editor");
+  await draft.click();
+  const blocked = await draft.evaluate((element) => {
+    const key = "AIza" + "AB1cd".repeat(7);
+    const data = new DataTransfer();
+    data.setData("text/plain", "GEMINI_API_KEY=" + key);
+    const paste = new ClipboardEvent("paste", {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    });
+    return !element.dispatchEvent(paste);
+  });
+  assert.equal(blocked, true);
+  await page.getByText("Paste blocked. Remove the API key and try again.").first().waitFor();
+  assert.equal((await draft.innerText()).trim(), "");
+  assert.equal(
+    await page.evaluate(() => JSON.stringify(localStorage).includes("AB1cd".repeat(7))),
+    false,
+  );
   await openProviders(page);
   await teamSwitch(page).click();
   for (const i of [1, 2]) {

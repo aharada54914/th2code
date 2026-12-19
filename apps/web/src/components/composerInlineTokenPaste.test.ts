@@ -7,7 +7,11 @@ import {
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 
-import { importPastedComposerText, readPastedComposerClipboard } from "./composerInlineTokenPaste";
+import {
+  containsPastedProviderKey,
+  importPastedComposerText,
+  readPastedComposerClipboard,
+} from "./composerInlineTokenPaste";
 
 const thread = {
   environmentId: EnvironmentId.make("env-1"),
@@ -58,4 +62,21 @@ describe("importPastedComposerText", () => {
       importPastedComposerText(clipboard({ "text/plain": "x\r\n\r\ny\rz" }), () => new Map()),
     ).toBe("x\n\ny\nz");
   });
+});
+
+it("recognizes standalone provider keys without blocking prose or short examples", () => {
+  for (const key of [
+    "AIza" + "AB1cd".repeat(7),
+    "sk-ant-api03-" + "aB2".repeat(31) + "AA",
+    "sk-proj-" + "AB1c".repeat(18) + "aaT3BlbkFJbb" + "de2F".repeat(18),
+  ]) {
+    expect(containsPastedProviderKey(key)).toBe(true);
+    expect(
+      containsPastedProviderKey(`config
+export KEY="${key}" # local
+end`),
+    ).toBe(true);
+    expect(containsPastedProviderKey(key.slice(0, -1))).toBe(false);
+  }
+  expect(containsPastedProviderKey("Replace sk-proj-example and AIza...")).toBe(false);
 });

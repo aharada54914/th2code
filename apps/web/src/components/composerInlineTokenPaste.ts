@@ -99,3 +99,20 @@ export function importPastedComposerText(
     nextId(record.contextId),
   ).text;
 }
+
+// Only recognize whole keys or assignment lines. Keep the value out of UI state and IPC.
+const providerKey =
+  /^(?:AIza[\w-]{35}|sk-ant-(?:api03|admin01)-[\w-]{93}AA|sk-ant-oat01-[\w-]{80,120}|sk-(?:proj|svcacct|admin)-(?:[\w-]{74}|[\w-]{58})T3BlbkFJ(?:[\w-]{74}|[\w-]{58})|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})$/;
+const assignedKey = /^(?:export\s+)?[A-Za-z_][\w]{0,63}\s*=\s*(["']?)([\w-]+)\1(?:\s*#.*)?$/;
+
+export function containsPastedProviderKey(text: string): boolean {
+  if (!text.includes("AIza") && !text.includes("sk-")) return false;
+  for (const [line] of text.matchAll(/[^\r\n]+/g)) {
+    const trimmed = line.trim();
+    if (trimmed.length > 512) continue;
+    const value = assignedKey.exec(trimmed)?.[2] ?? trimmed;
+    if (providerKey.test(value) && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value))
+      return true;
+  }
+  return false;
+}

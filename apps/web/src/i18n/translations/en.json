@@ -9306,6 +9306,7 @@
   "bbe74fb72b580e54": "Unable to add folder",
   "3d8f1885a3a44cc6": "Folders can only be referenced on a server running on this computer",
   "06b27eebdd3f33be": "Couldn't open the folder picker",
+  "46ca35a6e5c46761": "Paste blocked. Remove the API key and try again.",
   "e09777ac514010b6": "Loading thread context…",
   "479375e8d537cea3": [
     [

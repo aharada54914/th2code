@@ -28,6 +28,7 @@ import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { ThreadFindBar } from "./ThreadFindBar";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
+import { usePasteToFocusComposer } from "./usePasteToFocusComposer";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 const shortcutContext = {
@@ -91,6 +92,7 @@ function Chat(props: {
   queued?: string[];
   contextReads?: string[];
   copied?: string[];
+  previewFocus?: boolean;
 }) {
   useChatShortcuts({
     enabled: !props.disabled,
@@ -114,6 +116,7 @@ function Chat(props: {
         (target.tagName === "TEXTAREA" || target.classList.contains("ProseMirror"));
       return {
         ...shortcutContext,
+        previewFocus: props.previewFocus ?? shortcutContext.previewFocus,
         composerFocus: composer,
         composerEmpty: composer && ("value" in target ? !target.value : !target.textContent),
       };
@@ -170,6 +173,15 @@ it("still types other letters into the composer while the launcher is open", asy
 
   expect(composerKeys).toEqual(["a"]);
   expect(received).toEqual([]);
+});
+
+it("does not hijack typing into the composer while the preview panel has focus", async () => {
+  const composerKeys: string[] = [];
+  await using _screen = await render(<Chat composerKeys={composerKeys} previewFocus />, options);
+
+  await userEvent.keyboard("a");
+
+  expect(composerKeys).toEqual([]);
 });
 
 it("reads no context for a key bound only to commands it does not run", async () => {
@@ -694,4 +706,71 @@ it("stops the run on bare Escape from an empty ProseMirror composer", async () =
   expect(stops).toEqual([]);
   await userEvent.keyboard("{Escape}");
   expect(stops).toEqual(["main"]);
+});
+
+it("does not type an IME processing key into the composer before composition starts", async () => {
+  const composerKeys: string[] = [];
+  await using _screen = await render(<Chat composerKeys={composerKeys} />, options);
+  const key = new KeyboardEvent("keydown", {
+    key: "a",
+    code: "KeyA",
+    keyCode: 229,
+    bubbles: true,
+    cancelable: true,
+  });
+  document.body.dispatchEvent(key);
+  expect(key.defaultPrevented).toBe(false);
+  expect(composerKeys).toEqual([]);
+});
+
+it("redirects a supplementary character but leaves preview pastes and files alone", async () => {
+  const composerKeys: string[] = [];
+  const pastes: boolean[] = [];
+  function Preview() {
+    usePasteToFocusComposer(ThreadId.make("thread-1"), {
+      current: {
+        isModelPickerOpen: () => false,
+        pasteTextAtEnd: (_data, options) => {
+          pastes.push(options.bypassAutoAttachment);
+          return true;
+        },
+      } as Partial<ChatComposerHandle> as ChatComposerHandle,
+    });
+    return <div data-preview-panel-mode="files" tabIndex={0} aria-label="Preview" />;
+  }
+  await using screen = await render(
+    <>
+      <Chat composerKeys={composerKeys} />
+      <Preview />
+    </>,
+    options,
+  );
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "𠮷", bubbles: true }));
+  expect(composerKeys).toEqual(["𠮷"]);
+  const panel = screen.getByLabelText("Preview").element() as HTMLElement;
+  panel.focus();
+  panel.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "V",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+    }),
+  );
+  const data = new DataTransfer();
+  data.setData("text/plain", "text");
+  const paste = () =>
+    document.activeElement!.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  expect(paste()).toBe(true);
+  panel.blur();
+  expect(paste()).toBe(false);
+  data.items.add(new File(["test"], "file.txt"));
+  expect(paste()).toBe(true);
+  expect(pastes).toEqual([false]);
 });
