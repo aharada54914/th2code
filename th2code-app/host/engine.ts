@@ -325,7 +325,7 @@ export class Engine {
       !session ||
       session.project !== project ||
       !session.members[agent] ||
-      this.active.size ||
+      this.active.has(id) ||
       !["succeeded", "failed", "cancelled", "interrupted"].includes(session.status)
     )
       throw Error("会話または宛先が無効です");

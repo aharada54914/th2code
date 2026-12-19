@@ -125,10 +125,14 @@ async function checkBlockedButton(button) {
 
 async function checkKeybindings(panel, content, search) {
   await panel
-    .getByText("Read-only. th2code uses built-in shortcuts and cannot save custom keybindings.", {
+    .getByText("Customize keyboard shortcuts on this device.", {
       exact: true,
     })
     .waitFor();
+  const editor = panel.getByText("キー設定を編集", { exact: true });
+  await editor.click();
+  await panel.getByPlaceholder("コマンド名を検索").waitFor();
+  await editor.click();
   for (const name of ["Add keybinding", "Open keybindings.json"])
     await checkBlockedButton(content.getByRole("button", { name, exact: true }));
   const groups = panel.locator('section[id^="keybindings-"]');
@@ -462,7 +466,7 @@ async function run(feature, names, dir, saved, restart = false) {
           const control = scope.locator(selector);
           if (name === "keybindings") {
             await checkKeybindings(panel, content, control);
-            result = "searchable, read-only";
+            result = "searchable, local editor";
             continue;
           }
           if (["scheduled-tasks", "connections", "access"].includes(name)) {

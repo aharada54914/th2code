@@ -101,6 +101,7 @@ export type Ask = {
   options: string[];
 };
 export type State = {
+  localSkills?: import("./work.ts").LocalSkill[];
   sessions: Session[];
   events: Event[];
   asks: Ask[];
@@ -163,6 +164,10 @@ export type Command =
     }
   | { type: "forge"; enabled: boolean };
 export type Bridge = {
+  work?: (
+    project: string,
+    request: import("./work.ts").WorkAction,
+  ) => Promise<import("./work.ts").WorkResponse>;
   send: (cmd: Command) => Promise<State>;
   startVoice: () => Promise<void>;
   cancelVoice: () => Promise<void>;

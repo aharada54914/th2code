@@ -144,6 +144,54 @@ try {
     store.db.close();
   }
 
+  if (staged) {
+    mkdirSync(join(project, ".agents/skills/example"), { recursive: true });
+    NodeFS.writeFileSync(
+      join(project, ".agents/skills/example/SKILL.md"),
+      "---\nname: example\n---\nUse local fixtures.",
+    );
+    NodeFS.writeFileSync(join(project, "notes.md"), "Local file contents.");
+    await launch(async (page) => {
+      await page.getByRole("button", { name: "開発ツール" }).first().click();
+      const panel = page.getByRole("dialog").filter({ hasText: "開発チャット" });
+      const click = async (name) =>
+        panel.getByRole("button", { name, exact: true }).first().click();
+      await click("スキル");
+      await click("example");
+      await click("本文を挿入");
+      assert.equal(await panel.locator("textarea").inputValue(), "Use local fixtures.");
+      await click("ファイル");
+      await click("ルート");
+      await click("notes.md");
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[role="dialog"] textarea[aria-label="ファイル本文"]')?.value ===
+          "Local file contents.",
+      );
+      assert.equal(await panel.locator("textarea").inputValue(), "Local file contents.");
+      await click("履歴検索");
+      await panel.getByPlaceholder("このプロジェクトの会話と実行結果を検索").fill("offline");
+      await panel.locator("mark").first().waitFor();
+      await click("キー設定");
+      const key = panel.getByPlaceholder("mod+b", { exact: true }).first();
+      await key.fill("mod+shift+9");
+      await click("保存");
+      await panel.getByText("端末に保存しました").waitFor();
+      await click("既定に戻す");
+      for (const tab of [
+        "ターミナル",
+        "Git",
+        "MCP・ACP",
+        "ワークフロー",
+        "ブラウザー",
+        "開発チャット",
+      ])
+        await click(tab);
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      console.log("Development tools: skills, files, history, shortcuts, navigation PASS");
+    });
+  }
   await launch(async (page) => {
     const thread = await row(page, "active", original);
     await (await menu(page, thread, "Rename…")).click();

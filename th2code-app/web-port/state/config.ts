@@ -1,3 +1,4 @@
+import { shortcuts } from "../workspaceClient";
 import {
   ExecutionEnvironmentCapabilities,
   ProviderDriverKind,
@@ -52,7 +53,7 @@ export function localConfig(
         capabilities: null,
       })),
       slashCommands: [],
-      skills: [],
+      skills: state.localSkills ?? [],
       supportsTextGeneration: false,
       supportsConversationRollback: false,
       supportedRuntimeModes: ["approval-required"],
@@ -73,7 +74,7 @@ export function localConfig(
     cwd: state.project || ".",
     providers,
     keybindingsConfigPath: "th2://local/keybindings",
-    keybindings: [],
+    keybindings: shortcuts(),
     issues: [],
     availableEditors: [],
     settings: localDefaults,

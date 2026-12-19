@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // Keep the upstream route tree and panels. Fail the build if upstream moves a cut point.
 export function settingsSource(path, source) {
   const file = path.match(
@@ -93,6 +94,11 @@ export function ${component}(${scheduled ? "" : "{ view }"}) {
 }`;
     }
     case "KeybindingsSettings.tsx":
+      source =
+        "import {KeyEditor} from " +
+        JSON.stringify(fileURLToPath(new URL("./development.tsx", import.meta.url))) +
+        ";\n" +
+        source;
       replace("type BooleanOperator =", "function isBareEscape(");
       replace("function useKeybindingRowEditor(", "function KeybindingSourceBadge(");
       replace("function KeybindingRowWhen(", "function KeybindingsGroups(");
@@ -118,8 +124,9 @@ export function ${component}(${scheduled ? "" : "{ view }"}) {
         "        {shownGroups === null ?",
         `
       <p className="text-xs text-muted-foreground">
-        <T>Read-only. th2code uses built-in shortcuts and cannot save custom keybindings.</T>
+        <T>Customize keyboard shortcuts on this device.</T>
       </p>
+      <details className="mb-3"><summary className="cursor-pointer mb-3">キー設定を編集</summary><KeyEditor /></details>
       <div className="flex flex-col gap-8">
 `,
       );

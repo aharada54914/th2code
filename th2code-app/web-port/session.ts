@@ -142,6 +142,8 @@ function connect() {
         state.project,
         state.models,
         state.health,
+        state.localSkills,
+        localStorage.getItem("th2code.keys.v1"),
         state.agyRunnable,
       ]);
       if (nextKey !== configKey) {

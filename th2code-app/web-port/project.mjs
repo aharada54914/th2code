@@ -60,7 +60,18 @@ ${indent}}`,
       const wsl = source.indexOf("  if (wslAddProjectEnvironmentOption) {");
       const end = source.indexOf("  actionItems.push(changeThemeItem);", wsl);
       if (wsl < 0 || end < wsl) throw Error("Unexpected WSL project action");
-      source = source.slice(0, wsl) + source.slice(end);
+      const client = JSON.stringify(
+        fileURLToPath(new URL("./workspaceClient.ts", import.meta.url)),
+      );
+      source = `import {openDevelopment} from ${client};
+${source.slice(0, wsl)}
+  actionItems.push({
+    kind:"action", value:"action:development",
+    searchTerms:["development","terminal","skills","git","MCP","開発ツール"],
+    title:"開発ツール",icon:<FolderGit2Icon className={ITEM_ICON_CLASS}/>,
+    run:async()=>{openDevelopment()}
+  });
+${source.slice(end)}`;
       break;
     case "Sidebar.tsx":
       replace(handler, `void ${add}`);

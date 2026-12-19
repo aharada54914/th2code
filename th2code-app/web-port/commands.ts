@@ -293,7 +293,17 @@ function targetFor(state: State, request: Request): Target {
     (provider === "antigravity" && !state.agyRunnable)
   )
     throw Error("接続を確認し、取得したモデルを選択してください。");
-  if (state.asks.length || state.retries.length || state.sessions.some((s) => isActive(s.status)))
+  const active = state.sessions.filter((s) => isActive(s.status));
+  if (
+    state.asks.length ||
+    state.retries.length ||
+    active.length >= 8 ||
+    active.some((s) => s.status !== "running" || s.id === sessionId || s.members?.length !== 1) ||
+    (active.length &&
+      (sessionId === null
+        ? teamDraft.get()?.enabled
+        : state.sessions.find((s) => s.id === sessionId)?.members.length !== 1))
+  )
     throw Error("実行中の処理や承認待ちの依頼を完了してください。");
   if (sessionId === null) return { connectionId, provider, modelId: model };
   const session = state.sessions.find((s) => s.id === sessionId);

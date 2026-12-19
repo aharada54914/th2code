@@ -5,6 +5,39 @@ const { fileURLToPath } = NodeURL;
 const adapter = fileURLToPath(new URL("./commands.ts", import.meta.url));
 
 export function commandSource(path, source) {
+  const client = JSON.stringify(fileURLToPath(new URL("./workspaceClient.ts", import.meta.url)));
+  if (path.endsWith("/apps/web/src/components/Sidebar.tsx")) {
+    const slot = "<SidebarChromeFooter isElectron={isElectron} />";
+    if (!source.includes(slot)) throw Error("Missing sidebar footer");
+    return (
+      "import { DevelopmentButton } from " +
+      JSON.stringify(fileURLToPath(new URL("./development.tsx", import.meta.url))) +
+      ";\n" +
+      source.replace(slot, "<DevelopmentButton />" + slot)
+    );
+  }
+  if (path.endsWith("/apps/web/src/components/chat/ChatComposer.tsx")) {
+    const start = source.indexOf(
+      "          const result = await executeAtomQuery(",
+      source.indexOf("void pendingDraftWork.readSkillText("),
+    );
+    const end = source.indexOf("          insertSkillText({", start);
+    if (start < 0 || end < start || !source.slice(start, end).includes("item.skill.path"))
+      throw Error("Unexpected skill reader");
+    return (
+      "import {readSkill} from " +
+      client +
+      ";\n" +
+      source.slice(0, start) +
+      "          const instructions = await readSkill(gitCwd,item.skill.path).catch(()=>null);\n" +
+      source
+        .slice(end)
+        .replace(
+          'result._tag === "Success" ? providerSkillInstructions(result.value) : null',
+          "instructions",
+        )
+    );
+  }
   if (!path.endsWith("/apps/web/src/components/chat/useComposerSend.ts")) return source;
   const hook = "export function useComposerSend(input: ComposerSendInput) {";
   const start = source.indexOf(hook);
@@ -22,6 +55,7 @@ export function commandSource(path, source) {
   return (
     source.slice(0, start) +
     `
+import { expandSkills, openDevelopment } from ${client};
 import { recipient, sendLocal } from ${JSON.stringify(adapter)};
 import { requestConfirmDialog } from "~/confirmDialog";
 import { ThreadId as LocalThreadId } from "@t3tools/contracts";
@@ -37,6 +71,17 @@ ${hook}
     if (!activeThread || sendInFlight.current || input.isSendBusy) return;
     const text = promptRef.current;
     const selection = composerRef.current?.getSendContext().selectedModelSelection;
+    const ctx = composerRef.current?.getSendContext();
+    const development = activeProject && sessionStorage.getItem("th2code.development:"+activeProject.workspaceRoot)==="on";
+    if(activeProject && ctx && (ctx.files.length || ctx.images.length || development)){
+      const files = [...ctx.images,...ctx.files].map(row => row.file);
+      if(files.some(file=>!file)) {
+        setThreadError(activeThread.id,"添付を選び直してください。");
+        return;
+      }
+      openDevelopment({page:"agent",project:activeProject.workspaceRoot,text,files,provider:selection?.instanceId,model:selection?.model});
+      return;
+    }
     const selected = recipient.get();
     const child = !input.isLocalDraftThread && selected?.sessionId === activeThread.id ? selected : null;
     const current = () => {
@@ -69,9 +114,12 @@ ${hook}
     if (!text.trim() || !composerRef.current?.validateProviderInput(text.trim())) return;
     sendInFlight.current = true;
     try {
+      const skillText = text.includes("$") ? await expandSkills(activeProject.workspaceRoot,text) : "";
+      if(skillText && !await requestConfirmDialog("次のスキルを依頼に含めますか？\\n"+skillText,{initialFocus:"cancel"}))return;
+      if(!current())return;
       const id = await sendLocal({
         project: activeProject.workspaceRoot, instanceId: child?.target.connectionId ?? selection.instanceId,
-        model: child?.target.modelId ?? selection.model, agent: child?.agent ?? 0, sessionId: input.isLocalDraftThread ? null : activeThread.id, text,
+        model: child?.target.modelId ?? selection.model, agent: child?.agent ?? 0, sessionId: input.isLocalDraftThread ? null : activeThread.id, text: skillText ? text+"\\n\\n"+skillText : text,
       }, message => requestConfirmDialog(message, { initialFocus: "cancel" }), current);
       if (!id) return;
       if (child && recipient.get() === child) recipient.set(null);

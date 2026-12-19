@@ -1,3 +1,6 @@
+import { Development, localPreview } from "./workspace.ts";
+import { skills } from "./projectFiles.ts";
+import { randomUUID } from "node:crypto";
 import { allowRendererRequest } from "./guards.ts";
 import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
 import { join } from "node:path";
@@ -107,6 +110,57 @@ else
       forgePath = "",
       forgeNode = "",
       epoch = 0;
+    let localSkills = project ? await skills(project) : [];
+    const previews = new Set<BrowserWindow>();
+    const development = new Development(
+      () => project,
+      async (message, detail) => {
+        const result = await dialog.showMessageBox(win, {
+          type: "warning",
+          message,
+          detail,
+          buttons: ["キャンセル", "許可"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        return result.response === 1;
+      },
+      (target) => {
+        const profile = session.fromPartition("preview-" + randomUUID(), { cache: false });
+        profile.setPermissionCheckHandler(() => false);
+        profile.setPermissionRequestHandler((_sender, _permission, callback) => callback(false));
+        profile.on("will-download", (event) => event.preventDefault());
+        const scheme = target.protocol.slice(0, -1);
+        profile.protocol.handle(scheme, (req) => localPreview(target, req));
+        profile.webRequest.onBeforeRequest((req, done) => {
+          const dest = new URL(req.url);
+          done({ cancel: dest.origin !== target.origin });
+        });
+        const view = new BrowserWindow({
+          title: "Local preview",
+          width: 1120,
+          height: 780,
+          webPreferences: {
+            session: profile,
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            webSecurity: true,
+            webviewTag: false,
+            spellcheck: false,
+          },
+        });
+        view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+        previews.add(view);
+        view.on("closed", () => {
+          profile.protocol.unhandle(scheme);
+          previews.delete(view);
+        });
+        void view.loadURL(target.href).catch(() => {
+          if (!view.isDestroyed()) view.close();
+        });
+      },
+    );
     const harness = new Forge();
     const desktop = new Desktop();
     let decision = "",
@@ -142,6 +196,7 @@ else
     }
     const probes = new Map<Connection, AbortController>();
     const state = (): State => ({
+      localSkills,
       sessions: db
         .sessions()
         .map((s) =>
@@ -182,6 +237,11 @@ else
       )
         throw Error("送信元拒否");
       if (raw === null) {
+        if (action === "work") {
+          const result = await development.handle(wav.project, wav.request);
+          if (result.skills && project === wav.project) localSkills = result.skills;
+          return result;
+        }
         if (action === "startVoice") return voice.start();
         if (action === "cancelVoice") return voice.stop();
         if (action === "transcribe") return voice.finish(wav);
@@ -234,7 +294,12 @@ else
           routing = undefined;
           epoch++;
           harness.disconnect();
+          development.jobs.stopAll();
+          for (const view of previews) view.close();
           project = path;
+          localSkills = [];
+          const found = await skills(path);
+          if (project === path) localSkills = found;
           forgePath = forgeNode = "";
           forge = "無効";
           break;
@@ -348,9 +413,23 @@ else
           break;
         case "follow":
         case "start": {
-          if (engine.active.size || judging) throw Error("実行中です");
+          // Only independent, single-agent conversations may overlap. Team edits,
+          // routing decisions, retries and approval dialogs stay serialized.
+          const running = db.sessions().filter((s) => engine.active.has(s.id));
+          if (
+            judging ||
+            engine.pending.size ||
+            engine.retries.size ||
+            engine.active.size >= 8 ||
+            running.some((s) => s.status !== "running" || s.members.length !== 1) ||
+            (engine.active.size &&
+              cmd.type === "start" &&
+              (cmd.decision || cmd.members.length !== 1))
+          )
+            throw Error("実行中です");
           const old =
             cmd.type === "follow" ? db.sessions().find((s) => s.id === cmd.sessionId) : null;
+          if (engine.active.size && old && old.members.length !== 1) throw Error("実行中です");
           const team =
             cmd.type === "start"
               ? cmd.members
@@ -532,6 +611,7 @@ else
     });
     let waitingForDesktop = false;
     app.on("before-quit", (event) => {
+      development.jobs.stopAll();
       voice.stop();
       judging?.abort();
       const closing = desktop.shutdown();

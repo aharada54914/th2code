@@ -1,3 +1,4 @@
+import { Development } from "./development";
 import {
   Outlet,
   Link,
@@ -52,6 +53,7 @@ function RootRouteView() {
     <ToastProvider>
       <AnchoredToastProvider>
         <SharedTooltipProvider>
+          <Development />
           <ReopenClosedViewShortcut />
           <ConfirmDialogHost />
           <WorktreeLayoutApprovalDialogHost />
