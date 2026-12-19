@@ -38,9 +38,18 @@ if (prctl(36, 1, 0, 0, 0) or                  # PR_SET_CHILD_SUBREAPER
     os.getppid() != int(sys.argv[1])):
     os._exit(125)
 
-children = "/proc/thread-self/children"
-with open(children) as f:
-    f.read()
+def candidates():
+    try:
+        with open("/proc/thread-self/children") as f:
+            return list(map(int, f.read().split()))
+    except FileNotFoundError:
+        # Some kernels omit CONFIG_PROC_CHILDREN. Read only numeric directory
+        # names. A candidate must still pass the same waitid check below.
+        return [int(name) for name in os.listdir("/proc") if name.isdecimal()]
+
+if os.readlink("/proc/self") != str(os.getpid()):
+    os._exit(125)
+candidates()
 leader = os.fork()
 if not leader:
     try:
@@ -79,15 +88,16 @@ while True:
         os._exit(result if result >= 0 else 128 - result)
     if time.monotonic() >= deadline:
         unconfirmed()
-    with open(children) as f:
-        for pid in map(int, f.read().split()):
-            try:
-                if pid > 1 and os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
-                    os.kill(pid, signal.SIGKILL)
-            except (ChildProcessError, ProcessLookupError):
-                pass
-            except PermissionError:
-                continue
+    try:
+        pids = candidates()
+    except OSError:
+        unconfirmed()
+    for pid in pids:
+        try:
+            if pid > 1 and os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
+                os.kill(pid, signal.SIGKILL)
+        except (ChildProcessError, ProcessLookupError, PermissionError):
+            continue
     signal.sigtimedwait(events, 0.01)
 `;
 

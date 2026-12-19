@@ -451,7 +451,9 @@ class AcpSessionClient {
     this.ctx.signal.addEventListener("abort", this.onAbortHandler, {
       once: true,
     });
-    ownGroup(this.child, ctx.signal);
+    // Linux's subreaper kills the CLI immediately on SIGTERM. Let terminateProcess
+    // flush session/cancel and close stdin first, with its bounded grace period.
+    ownGroup(this.child, process.platform === "linux" ? undefined : ctx.signal);
   }
 
   private writeMessage(message: JsonRpcRequest | JsonRpcNotification | JsonRpcResponse): void {

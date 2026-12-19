@@ -39,7 +39,7 @@ while not os.path.exists("finish"):
 os._exit(17)
 `;
 
-for (const mode of ["abort", "escalate", "desktop", "exit", "host"]) {
+for (const mode of ["abort", "escalate", "desktop", "exit", "host", "fallback"]) {
   test(
     "A07 Linux double fork adopted before " + mode,
     {
@@ -59,6 +59,10 @@ for (const mode of ["abort", "escalate", "desktop", "exit", "host"]) {
         rmSync(cwd, { recursive: true, force: true });
       });
       const [file, args] = ownedCommand("/usr/bin/python3", ["-I", "-S", "-c", fixture], {});
+      if (mode === "fallback") {
+        assert.match(args[3], /thread-self\/children/);
+        args[3] = args[3].replace("thread-self/children", "thread-self/no-children");
+      }
       const child =
         mode === "host"
           ? spawn(
@@ -93,7 +97,7 @@ for (const mode of ["abort", "escalate", "desktop", "exit", "host"]) {
         terminateOwnedGroup(child);
       } else writeFileSync(join(cwd, "finish"), "");
       const [code] = await closed;
-      if (mode === "exit") assert.equal(code, 17);
+      if (mode === "exit" || mode === "fallback") assert.equal(code, 17);
       if (mode === "host") for (let n = 0; n < 300 && existsSync(status); n++) await delay(10);
       assert.ok(!existsSync(status), "orphan still present");
       assert.ok(sibling.kill(0));
