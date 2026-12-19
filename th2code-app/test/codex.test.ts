@@ -67,32 +67,35 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
     const chunks: string[] = [];
     const reports: number[] = [];
     let refusals = 0;
-    const c: Context = {
+    // Each CLI invocation gets its own deadline. A slow earlier replay must
+    // not turn an explicit cancellation into a pre-spawn TimeoutError.
+    const env = { PATH: cwd + ":" + dirname(process.execPath) };
+    const context = (): Context => ({
       invalidatePermission: () => {
         refusals++;
       },
       reportTokens: (n) => reports.push(n),
       cwd,
-      env: { PATH: cwd + ":" + dirname(process.execPath) },
+      env,
       signal: AbortSignal.timeout(5000),
       emit: (s) => chunks.push(s),
       ask: async () => assert.fail("unsafe grants"),
       tool: async () => assert.fail(),
-    };
-    assert.deepEqual(await codex.models(c), ["one", "two"]);
+    });
+    assert.deepEqual(await codex.models(context()), ["one", "two"]);
     await t.test("ChatGPT Enterprise の表示モデルごとに推論レベルを選択・送信する", async () => {
       const offered: Record<string, string[]> = {};
-      const enterprise: Context = {
-        ...c,
-        env: { ...c.env, PLAN: "enterprise" },
+      const enterprise = (): Context => ({
+        ...context(),
+        env: { ...env, PLAN: "enterprise" },
         reportEfforts(model, levels) {
           offered[model] = levels;
         },
         emit() {},
         reportTokens: undefined,
         invalidatePermission: undefined,
-      };
-      assert.deepEqual(await codex.models(enterprise), ["work-a", "work-b"]);
+      });
+      assert.deepEqual(await codex.models(enterprise()), ["work-a", "work-b"]);
       const state = { efforts: { codex: offered } } as State;
       const target = {
         provider: "codex",
@@ -120,21 +123,21 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
       const cmd = command.parse(start("codex"));
       assert.ok(cmd.type === "start");
       const job = { target: cmd.members[0]!.target, task: cmd.task } as Job;
-      assert.equal(await codex.run(job, enterprise), "final");
+      assert.equal(await codex.run(job, enterprise()), "final");
       await assert.rejects(
-        codex.run({ ...job, target: other }, enterprise),
+        codex.run({ ...job, target: other }, enterprise()),
         /指定した推論レベルを利用できません/,
       );
     });
     await t.test("統計・フィードバック・OTel の有効設定でも接続できる", async () => {
-      assert.deepEqual(await codex.models({ ...c, env: { ...c.env, STATS_ENABLED: "1" } }), [
+      assert.deepEqual(await codex.models({ ...context(), env: { ...env, STATS_ENABLED: "1" } }), [
         "one",
         "two",
       ]);
     });
     await t.test("model/list の supportedReasoningEfforts をモデル別に報告する", async () => {
       const seen: [string, string[]][] = [];
-      await codex.models({ ...c, reportEfforts: (m, e) => seen.push([m, e]) });
+      await codex.models({ ...context(), reportEfforts: (m, e) => seen.push([m, e]) });
       assert.deepEqual(seen, [
         ["one", ["low"]],
         ["two", ["low"]],
@@ -144,16 +147,19 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
       target: { modelId: "two", provider: "codex", connectionId: "codex" },
       task: "a",
     } as Job;
-    assert.equal(await codex.run(job, c), "final");
+    assert.equal(await codex.run(job, context()), "final");
     assert.ok(chunks.includes("ok"));
     assert.deepEqual(reports, [12]);
     assert.equal(refusals, 3);
     assert.equal(
-      await codex.run({ ...job, task: "effort", target: { ...job.target, effort: "low" } }, c),
+      await codex.run(
+        { ...job, task: "effort", target: { ...job.target, effort: "low" } },
+        context(),
+      ),
       "final",
     );
     await assert.rejects(
-      codex.run({ ...job, target: { ...job.target, effort: "high" } }, c),
+      codex.run({ ...job, target: { ...job.target, effort: "high" } }, context()),
       /Codex では指定した推論レベルを利用できません/,
     );
     // Synthetic stdio records. The first terminal event closes the reference turn.
@@ -168,10 +174,7 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
     ]) {
       const terminal = trace.findIndex((x) => ["end", "broken", "disconnect"].includes(x));
       const expected = trace[terminal] === "end" && trace.slice(0, terminal).includes("final");
-      const replay = codex.run(
-        { ...job, task: "trace:" + trace.join(",") },
-        { ...c, signal: AbortSignal.timeout(5000) },
-      );
+      const replay = codex.run({ ...job, task: "trace:" + trace.join(",") }, context());
       if (expected) assert.equal(await replay, "final", trace.join(","));
       else
         await assert.rejects(
@@ -184,18 +187,19 @@ require('readline').createInterface({input:process.stdin}).on('line',s=>{
         );
     }
     const ctrl = new AbortController();
+    const interrupt = context();
     await assert.rejects(
       codex.run(
         { ...job, task: "interrupt" },
         {
-          ...c,
-          signal: AbortSignal.any([c.signal, ctrl.signal]),
+          ...interrupt,
+          signal: AbortSignal.any([interrupt.signal, ctrl.signal]),
           emit: () => ctrl.abort(),
         },
       ),
       { name: "AbortError" },
     );
     job.target.modelId = "gone";
-    await assert.rejects(codex.run(job, c), /モデル/);
+    await assert.rejects(codex.run(job, context()), /モデル/);
   },
 );
