@@ -1,3 +1,4 @@
+import { allowRendererRequest } from "./guards.ts";
 import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -60,10 +61,10 @@ else
     const ses = session.defaultSession;
     const voice = new Voice();
     ses.setPermissionCheckHandler(() => false);
+    const script = pathToFileURL(join(__dirname, "ui.js")).href;
+    const style = pathToFileURL(join(__dirname, "ui.css")).href;
     ses.webRequest.onBeforeRequest((req, done) => {
-      const allowed = ["index.html", "ui.js", "ui.css"].some(
-        (f) => req.url === pathToFileURL(join(__dirname, f)).href,
-      );
+      const allowed = allowRendererRequest(req.url, url, script, style);
       if (!allowed) console.error("DENIED_NETWORK", req.resourceType);
       done({ cancel: !allowed });
     });

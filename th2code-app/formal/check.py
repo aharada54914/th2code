@@ -3,8 +3,8 @@ import hashlib, json, re, subprocess, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 digest = 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7'
-if len(sys.argv) not in (2,3) or (len(sys.argv)==3 and sys.argv[2] != "Recovery"):
-    raise SystemExit("python3 formal/check.py /path/to/tla2tools.jar [Recovery]")
+if len(sys.argv) not in (2,3) or (len(sys.argv)==3 and sys.argv[2] not in ("Delegation","Recovery")):
+    raise SystemExit("python3 formal/check.py /path/to/tla2tools.jar [Delegation|Recovery]")
 jar = Path(sys.argv[1]).resolve()
 if hashlib.sha256(jar.read_bytes()).hexdigest() != digest:
     raise SystemExit('Unexpected tla2tools.jar. Supply the v1.8.0 release.')

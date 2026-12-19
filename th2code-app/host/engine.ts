@@ -1,3 +1,4 @@
+import { canOfferRetry } from "./guards.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -637,10 +638,12 @@ export class Engine {
         return await run(i, instruction);
       } catch (error) {
         if (
-          !this.retryWindowMs ||
-          budgetSignal.aborted ||
-          root.signal.aborted ||
-          controller.signal.aborted ||
+          !canOfferRetry(
+            this.retryWindowMs > 0,
+            budgetSignal.aborted,
+            root.signal.aborted,
+            controller.signal.aborted,
+          ) ||
           !db.db
             .prepare(
               "SELECT 1 FROM runs WHERE sessionId=? AND agent=? AND status='failed' AND attempt=1 AND NOT EXISTS (SELECT 1 FROM approvals WHERE approvals.run=runs.id)",

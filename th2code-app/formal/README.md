@@ -1,13 +1,36 @@
-# 何を検査したか
+# th2code の形式検証
 
-親1、子3、同時に進める子2の有限モデル。安全性は「枠を超えない」「未承認の適用がない」「失効済み・中止済みの子が変更しない」「親停止後の新規適用なし」「各子の変更と結果配送は高々1回」。進行性は親停止後の子の解消、配送対象の完了または親停止。ここでの承認は各AIの標準許可や依頼範囲内での実行許可を抽象化する。独自のレベル選択機能は設けない。弱公平性は処理し続けられる配送と停止処理についてだけ仮定する。終端状態を許容するため一般のデッドロック検出は無効。
-
-[公式配布元](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) の tla2tools.jar を取得し、Java 21でキットのルートから実行する。check.py は起動前に SHA-256 を照合する。JARとJavaは同梱しない。
+Linux x64、Node.js 26.14.0、npm、Git、Python 3、Bash、curl、tar、sha256sum を使います。作業場所は `th2code-app` です。アプリの依存関係を `npm ci --ignore-scripts` で復元してください。
 
 ```sh
-python3 formal/check.py /path/to/tla2tools.jar
+export TH2_PROOF_HOME="$HOME/.cache/th2-verifiers-0.0.12"
+npm run setup:formal
+npm run verify:formal
 ```
 
-正常仕様は3,761状態、最大深さ17で検査完了。checked.jsonには5つの変異で検出した反例の操作列を保存した。例として Start → Approve → Run → Stop → Apply が起きる不具合を加えると NoWriteAfterStop に違反する。実装では停止の確定時点と差分が反映される時点が別トランザクションなら、その間を再現するテストが必要になる。
+初回だけ、リポジトリ外の未使用パスに約 5 GB の検証ツールを展開します。取得には GitHub と npm への接続が必要です。再実行時は同じ環境変数で `verify:formal` だけ実行します。バージョンを上げる際は [GitHub Next の配布物](https://github.com/githubnext/pdd-kit/releases) と [TLC](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) を再確認し、`setup.sh` の SHA-256 も更新してください。製品への組み込み、エディタへのプラグイン導入、AI アカウントの設定は行いません。
 
-この検査は単一試行の設計を対象にした。ファイル操作の原子性、実ネットワーク、障害復旧、課金、資格情報、OSによる権限制約、現実のAPIを証明したものではない。実装時に対応関係を記録し、再試行世代・クラッシュ・失効の遷移を追加する。実コードを壊した対照試験は隔離コピーで実施する。
+## TypeScript の判定
+
+PDD Kit 0.0.12 の配布ツール LemmaScript 0.6.19 が、実際に呼び出す [host/guards.ts](../host/guards.ts) とその事後条件を一時ディレクトリで Lean に変換します。Lean 4.34.0 が [証明](guards.proof.lean) を検査します。警告と想定外の公理依存を失敗にします。さらに一時コピーだけで、上限を 1 増やす、子の停止判定を逆にする、T3 の送信先を許可する、という変更を入れ、3 件とも証明が通らなくなることを確認します。外部への送信は行いません。
+
+| 関数                   | 検査する条件                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `withinBudget`         | 予約後のターン数、実行回数、秒数が全て上限以下である場合に限り許可する。自然数として扱う。             |
+| `canOfferRetry`        | 再試行が有効で、予算・親・子の停止が全て未発生の場合に限り、次の DB 判定に進める。                     |
+| `allowRendererRequest` | 画面のリクエスト URL が呼び出し側から渡した HTML、JS、CSS のいずれかと完全一致する場合に限り許可する。 |
+
+入力値の検証と集計、初回失敗・承認の SQL 判定、許可するローカル URL の構築と Electron への登録は呼び出し側の責務です。これらの接続部分は実装テストやオフラインの実行試験でも確認します。料金、実際のトークン消費、JavaScript の任意の浮動小数点値、OS 全体の通信は証明の範囲外です。
+
+## TLA+ と実装テストの対応
+
+PDD Kit の `tool tla tlc` で通常の仕様を検査します。既存の反例の再現には、記録と同じ TLC 1.8.0 を別途使います。`check.py` が意図的な違反ごとに反例の操作列を取得し、`mutations.mjs` が隔離コピーで実装に対応する不具合を入れます。正常時のテストが通り、各変異で指定したアサーションだけが失敗し、TLC と実装の違反名が一致することを求めます。
+
+| モデル                       | 対応する違反                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| [Delegation](Delegation.tla) | Capacity、GrantedBeforeWrite、NoStaleWrite、NoWriteAfterStop、UniqueDelivery |
+| [Recovery](Recovery.tla)     | Current、AtomicOutbox、Once、NoLateWrite、NoResume、NoAutoResend             |
+
+実装側は [委任](../test/delegation.test.ts) と [結果配送](../test/outbox.test.ts) を検査します。停止後の初回配送と重複配送の区別も `check_stop_delivery.py` で確認します。モデルの変更時には反例と [基準記録](checked.json) の対応を再確認してください。
+
+探索結果は設定した有限状態と公平性の仮定に限ります。委任モデルは親 1、子 3、同時実行 2 です。終端状態を許容し、一般のデッドロック検出は無効です。モデルと実装で同じ違反を検出できることは、全ての実行経路の等価性を保証しません。

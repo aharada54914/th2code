@@ -41,6 +41,7 @@ const cases = [
     "UPDATE runs SET status='running'",
   ],
 ];
+const detected = new Set();
 const dir = mkdtempSync(join(process.cwd(), ".th2-mutations-"));
 try {
   mkdirSync(join(dir, "host"));
@@ -82,13 +83,18 @@ try {
       const result = run(source.replace(from, to), phase, target, suite);
       assert.match(result, /# fail 1\b/);
       assert.match(result, new RegExp("error: (?:[|>][-]?\\s+|')?" + property + "\\b"), result);
+      assert.ok(!detected.has(property), "duplicate " + property);
+      detected.add(property);
       console.log(property, phase, "detected");
     }
   }
   verify(cases, source, "store", "outbox");
   writeFileSync(join(dir, "host/store.ts"), source);
   mkdirSync(join(dir, "scripts"));
+  mkdirSync(join(dir, "web-port/shared"), { recursive: true });
   for (const file of [
+    "web-port/shared/efforts.ts",
+    "host/guards.ts",
     "host/files.ts",
     "host/budget.ts",
     "test/delegation.test.ts",
@@ -112,7 +118,7 @@ try {
       [
         "NoLateWrite",
         "delivered",
-        "root.signal.throwIfAborted();\n\t\t\t\twork.apply();",
+        "root.signal.throwIfAborted();\n        work.apply();",
         "work.apply();",
       ],
       ["GrantedBeforeWrite", "pending", "if (asks.size)", "if (false)"],
@@ -128,6 +134,21 @@ try {
     "engine",
     "delegation",
   );
+  // Compare only violations actually witnessed by TLC and by the isolated
+  // implementation tests. A missing assertion or a generic crash cannot pass.
+  if (process.argv.length > 2) {
+    const expected = new Set();
+    for (const path of process.argv.slice(2)) {
+      const report = JSON.parse(readFileSync(path, "utf8"));
+      for (const { expected_violation: property, trace } of report.cases) {
+        if (!property) continue;
+        assert.ok(trace.length > 0 && !expected.has(property), property);
+        expected.add(property);
+      }
+    }
+    assert.deepEqual(detected, expected);
+    console.log("TLC and implementation violations matched", detected.size);
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

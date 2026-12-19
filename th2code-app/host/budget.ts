@@ -1,3 +1,4 @@
+import { withinBudget } from "./guards.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Budget, Member } from "../contract.ts";
@@ -40,9 +41,14 @@ export class RequestBudget {
     const seconds = this.seconds + batch.reduce((n, m) => n + m.seconds, 0);
     const turns = this.turns + batch.length;
     if (
-      turns > this.limits.maxTurns ||
-      count > this.limits.maxRuns ||
-      seconds > this.limits.maxSeconds
+      !withinBudget(
+        turns,
+        count,
+        seconds,
+        this.limits.maxTurns,
+        this.limits.maxRuns,
+        this.limits.maxSeconds,
+      )
     )
       throw Error(
         `合算予算超過（必要な予約 ${count}回・${seconds}秒・${turns}ターン、上限 ${this.limits.maxRuns}回・${this.limits.maxSeconds}秒・${this.limits.maxTurns}ターン）`,
