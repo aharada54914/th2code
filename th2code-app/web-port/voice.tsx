@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { VoiceRecorder, VoiceTranscriber } from "@t3tools/client-runtime/voice-input";
-import { isSilent, record } from "./shared/voiceCapture.ts";
+import { isSilent, MicrophoneError, record } from "./shared/voiceCapture.ts";
 
 // The bridge has one permission slot and cancelVoice also aborts transcription.
 let busy = false;
@@ -49,7 +49,7 @@ async function untilAborted<T>(promise: Promise<T>, signal: AbortSignal) {
 export function localVoice(
   chooseMicrophone: () => Promise<string>,
   level: (value: number) => void,
-  finish: () => void,
+  finish: (failure?: MicrophoneError) => void,
   cancel: () => void,
 ) {
   type Recording = {
@@ -100,13 +100,17 @@ export function localVoice(
       current = recording;
       window.addEventListener("pagehide", cancel);
       signal.addEventListener("abort", release, { once: true });
-      const ended = () => {
-        if (current === recording && recording.stop) finish();
-      };
-      recording.audio.then(ended, (error) => {
-        ready.reject(error);
-        ended();
-      });
+      recording.audio.then(
+        () => {
+          if (current === recording && recording.stop) finish();
+        },
+        (error) => {
+          ready.reject(error);
+          if (current === recording && recording.stop) {
+            finish(error instanceof MicrophoneError ? error : undefined);
+          }
+        },
+      );
       try {
         // A browser permission prompt may never settle. Free the controller on abort.
         await untilAborted(ready.promise, lifetime.signal);

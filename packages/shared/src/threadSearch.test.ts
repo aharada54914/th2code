@@ -20,6 +20,9 @@ it("finds non-overlapping occurrences without invalidating Unicode offsets", () 
   const mixedLengths: number[] = [];
   expect(findThreadSearchOccurrences("x é e\u0301 ê\u0301", "é é ế", mixedLengths)).toEqual([2]);
   expect(mixedLengths).toEqual([7]);
+  const dottedILengths: number[] = [];
+  expect(findThreadSearchOccurrences("I\u0307 İ", "İ", dottedILengths)).toEqual([0, 3]);
+  expect(dottedILengths).toEqual([2, 1]);
   const kanaLengths: number[] = [];
   expect(findThreadSearchOccurrences("𠮷がか\u3099 がが", "がが", kanaLengths)).toEqual([2, 6]);
   expect(kanaLengths).toEqual([3, 2]);

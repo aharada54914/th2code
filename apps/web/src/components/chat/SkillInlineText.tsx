@@ -1,4 +1,5 @@
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+import { providerSkillHasFile } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentId, ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { T, useGT } from "gt-react";
@@ -115,7 +116,7 @@ export function skillInstructionsOpener(
   threadRef: ScopedThreadRef | null | undefined,
   skill: Pick<ServerProviderSkill, "path"> | undefined,
 ) {
-  if (!threadRef || !skill?.path) return undefined;
+  if (!threadRef || !skill?.path || !providerSkillHasFile(skill)) return undefined;
   return () => useRightPanelStore.getState().openFile(threadRef, skill.path);
 }
 

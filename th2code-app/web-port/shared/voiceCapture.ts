@@ -80,6 +80,22 @@ export function isSilent(wav: Uint8Array) {
   return true;
 }
 
+// Adapted from T3 Code browserPcmCapture.ts (fcd1669580). A device can briefly mute
+// while renegotiating. Only a persistent mute should discard the recording.
+const MUTE_GRACE_MS = 1000;
+
+export class MicrophoneError extends Error {
+  readonly code: "microphone-failed" | "microphone-disconnected";
+  constructor(code: MicrophoneError["code"]) {
+    super(
+      code === "microphone-disconnected"
+        ? "マイクが切断されたか、ミュートされています。"
+        : "マイクの音声処理が停止しました。録音をやり直してください。",
+    );
+    this.code = code;
+  }
+}
+
 // Adapted from T3 Code requestMicrophone.ts (same revision and MIT notice as pcmResampler.ts).
 export async function record(
   signal: AbortSignal,
@@ -94,6 +110,7 @@ export async function record(
   });
   let context: AudioContext | undefined;
   let timer: number | undefined;
+  let muteTimer: number | undefined;
   let processor: ScriptProcessorNode | undefined;
   let track: MediaStreamTrack | undefined;
   let abort: (() => void) | undefined;
@@ -116,8 +133,17 @@ export async function record(
       abort = () => reject(signal.reason);
       signal.addEventListener("abort", abort, { once: true });
       track = stream.getAudioTracks()[0];
-      if (!track || track.readyState === "ended") return reject(new Error("ended"));
-      track.onended = () => reject(new Error("ended"));
+      const disconnected = () => reject(new MicrophoneError("microphone-disconnected"));
+      if (!track || track.readyState === "ended") return disconnected();
+      track.onended = disconnected;
+      track.onmute = () => {
+        muteTimer ??= window.setTimeout(disconnected, MUTE_GRACE_MS);
+      };
+      track.onunmute = () => {
+        window.clearTimeout(muteTimer);
+        muteTimer = undefined;
+      };
+      if (track.muted) muteTimer = window.setTimeout(disconnected, MUTE_GRACE_MS);
       node.onaudioprocess = (event) => {
         const block = event.inputBuffer.getChannelData(0);
         if (options) {
@@ -131,7 +157,16 @@ export async function record(
       source.connect(node);
       node.connect(context!.destination);
       timer = window.setTimeout(resolve, 60_000);
-      void context!.resume().catch(reject);
+      const audio = context!;
+      const failed = () => reject(new MicrophoneError("microphone-failed"));
+      void audio.resume().then(() => {
+        // A stop or cancellation can win the race with resume().
+        if (!node.onaudioprocess || signal.aborted) return;
+        if (audio.state !== "running") return failed();
+        audio.onstatechange = () => {
+          if (audio.state !== "running") failed();
+        };
+      }, failed);
       ready(resolve);
     });
     signal.throwIfAborted();
@@ -141,7 +176,9 @@ export async function record(
     return encodeSpeechWav(pcm.subarray(0, count));
   } finally {
     if (abort) signal.removeEventListener("abort", abort);
-    if (track) track.onended = null;
+    window.clearTimeout(muteTimer);
+    if (track) track.onended = track.onmute = track.onunmute = null;
+    if (context) context.onstatechange = null;
     if (processor) processor.onaudioprocess = null;
     window.clearTimeout(timer);
     stream.getTracks().forEach((track) => track.stop());

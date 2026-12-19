@@ -22,7 +22,8 @@ test(
     );
     const { initializeGT } = await import(runtime.resolve("gt-i18n"));
     initializeGT({ defaultLocale: "en", locales: ["en"] });
-    const finished = Promise.withResolvers();
+    let finished = Promise.withResolvers();
+    let context;
     const commits = [];
     const prompt = Promise.withResolvers();
     const requested = Promise.withResolvers();
@@ -74,7 +75,10 @@ test(
         createScriptProcessor() {
           return (processor = { connect() {} });
         }
-        async resume() {}
+        state = "running";
+        async resume() {
+          context = this;
+        }
         async close() {}
       },
     };
@@ -86,8 +90,8 @@ test(
     const platform = localVoice(
       async () => "",
       () => {},
-      () => {
-        finished.resolve(controller.stop());
+      (failure) => {
+        finished.resolve(failure ? controller.interruptRecording(failure) : controller.stop());
       },
       () => controller.cancel(),
     );
@@ -160,6 +164,54 @@ test(
     checkReleased();
     assert.equal(cancellations, 6);
 
+    const timers = new Map();
+    win.setTimeout = (callback, delay) => {
+      timers.set(callback, delay);
+      return callback;
+    };
+    win.clearTimeout = (callback) => timers.delete(callback);
+    for (const fault of ["mute", "suspended", "closed"]) {
+      finished = Promise.withResolvers();
+      await controller.start();
+      feed();
+      track.onmute();
+      const expire = [...timers.keys()].find((callback) => timers.get(callback) === 1000);
+      assert.ok(expire);
+      track.onmute();
+      assert.equal(timers.size, 2);
+      if (fault === "mute") {
+        expire();
+      } else {
+        track.onunmute();
+        assert.equal(timers.size, 1);
+        assert.equal(controller.currentState.phase, "recording");
+        context.state = fault;
+        context.onstatechange();
+      }
+      await finished.promise;
+      assert.equal(
+        controller.currentState.errorCode,
+        fault === "mute" ? "microphone-disconnected" : "microphone-failed",
+      );
+      assert.equal(track.stopped, true);
+      assert.equal(context.onstatechange, null);
+      assert.equal(track.onmute, null);
+      assert.equal(track.onunmute, null);
+      assert.equal(timers.size, 0);
+      assert.equal(transcribe.mock.callCount(), 0);
+      assert.deepEqual(commits, ["完了"]);
+      checkReleased();
+    }
+    await controller.start();
+    track.onmute();
+    track.onunmute();
+    feed();
+    transcribe.mock.mockImplementation(async () => "");
+    await controller.stop();
+    assert.equal(transcribe.mock.callCount(), 1);
+    assert.equal(timers.size, 0);
+    checkReleased();
+    transcribe.mock.resetCalls();
     const events = [];
     win.th2.startVoice = async () => {
       events.push("granted");
@@ -174,6 +226,6 @@ test(
     assert.equal(transcribe.mock.callCount(), 0);
     assert.deepEqual(commits, ["完了"]);
     checkReleased();
-    assert.equal(cancellations, 7);
+    assert.equal(cancellations, 11);
   },
 );

@@ -22,7 +22,7 @@ function session(source) {
     source,
     "      onError: (failure:",
     "    this.controller =",
-    "      () => void this.stop(), () => this.cancel());\n",
+    "      (failure) => { if (!this.disposed) void (failure ? this.controller.interruptRecording(failure) : this.stop()); }, () => this.cancel());\n",
   );
   source = splice(source, "      postProcess,", "      waitForDraft:");
   source = splice(

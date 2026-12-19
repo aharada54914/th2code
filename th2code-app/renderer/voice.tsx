@@ -1,6 +1,12 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "~/ui/button";
-import { headerSize, isSilent, record, samples } from "../web-port/shared/voiceCapture.ts";
+import {
+  headerSize,
+  isSilent,
+  MicrophoneError,
+  record,
+  samples,
+} from "../web-port/shared/voiceCapture.ts";
 
 const format = "標準WAV（16 kHz、モノラル、PCM 16 bit、60秒以内）";
 
@@ -94,8 +100,9 @@ export function VoiceInput({ label, value, update, disabled, lock, singleLine }:
       if (next.length > limit) return setNotice(limit + "文字を超えるため追記できません。");
       update(next);
       setNotice("下書きに追記しました。内容を確認してください。");
-    } catch {
-      if (!controller.signal.aborted) setNotice(error);
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setNotice(cause instanceof MicrophoneError ? cause.message : error);
     } finally {
       if (active.current === controller) reset();
     }

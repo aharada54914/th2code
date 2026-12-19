@@ -14,11 +14,21 @@ import {
   getProviderSkillsForSlashMenu,
   getProviderSlashCommandsForSlashMenu,
   providerSkillInstructions,
+  providerSkillHasFile,
   isProviderWorkspaceSnapshotScanning,
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
   resolveProvidersForCwd,
 } from "./providerSkills.ts";
+
+it("offers instructions for local skill files only", () => {
+  for (const path of ["acp://virtual/skill", "skill://built-in", "https://example.org/SKILL.md"]) {
+    expect(providerSkillHasFile({ path })).toBe(false);
+  }
+  for (const path of ["/repo/.agents/skills/a/SKILL.md", "C:\\repo\\SKILL.md"]) {
+    expect(providerSkillHasFile({ path })).toBe(true);
+  }
+});
 
 const provider = {
   instanceId: ProviderInstanceId.make("codex"),
