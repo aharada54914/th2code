@@ -9,86 +9,82 @@ assert.match(__dirname, /^\/tmp\/th2-active-\w+$/);
 const models = ["fixture-plan", "fixture-stop", "fixture-finish"];
 let model;
 const journal = (stage) =>
-	fs.appendFileSync(
-		path.join(__dirname, "journal"),
-		JSON.stringify({ pid: process.pid, supervisor: process.ppid, stage }) +
-			"\n",
-	);
+  fs.appendFileSync(
+    path.join(__dirname, "journal"),
+    JSON.stringify({ pid: process.pid, supervisor: process.ppid, stage }) + "\n",
+  );
 journal("launch");
 const send = (message) => console.log(JSON.stringify(message));
 const threadId = "fixture-" + process.pid;
 const turnId = "turn";
-const notify = (method, fields) =>
-	send({ method, params: { threadId, turnId, ...fields } });
+const notify = (method, fields) => send({ method, params: { threadId, turnId, ...fields } });
 function complete(text) {
-	notify("item/completed", { item: { type: "agentMessage", text } });
-	notify("turn/completed", { turn: { id: turnId, status: "completed" } });
+  notify("item/completed", { item: { type: "agentMessage", text } });
+  notify("turn/completed", { turn: { id: turnId, status: "completed" } });
 }
 setTimeout(() => process.exit(44), 45000).unref();
 createInterface({ input: process.stdin }).on("line", (line) => {
-	const { method, id, params } = JSON.parse(line);
-	const reply = (result) => send({ id, result });
-	switch (method) {
-		case "initialize":
-			return reply({});
-		case "initialized":
-			return;
-		case "config/read":
-			return reply({
-				config: {
-					agents: { enabled: false },
-					web_search: "disabled",
-					mcp_servers: {},
-					features: Object.fromEntries(
-						process.argv.flatMap((a, i) =>
-							a === "--disable" ? [[process.argv[i + 1], false]] : [],
-						),
-					),
-				},
-			});
-		case "account/read":
-			return reply({ account: { type: "chatgpt" } });
-		case "model/list":
-			return reply({
-				data: models.map((model) => ({ model })),
-				nextCursor: null,
-			});
-		case "thread/start":
-			assert.equal(params.sandbox, "read-only");
-			model = params.model;
-			assert.ok(models.includes(model));
-			return reply({
-				model,
-				thread: { id: threadId },
-				modelProvider: "openai",
-				sandbox: { type: "readOnly", networkAccess: false },
-			});
-		case "turn/start": {
-			assert.equal(params.threadId, threadId);
-			journal(model);
-			reply({ turn: { id: turnId } });
-			const prompt = params.input[0].text;
-			if (model === models[0]) {
-				assert.ok(
-					prompt.startsWith('Plan only. Return ONLY JSON {"jobs":[1,2]}'),
-				);
-				return complete('{"jobs":[1,2]}');
-			}
-			assert.ok(prompt.startsWith("Answer as consultant."));
-			notify("item/agentMessage/delta", { delta: model + " active" });
-			if (model === models[2]) {
-				const timer = setInterval(() => {
-					if (fs.existsSync(path.join(__dirname, "release"))) {
-						clearInterval(timer);
-						complete("fixture-finish active and complete");
-					}
-				}, 40);
-			}
-			return;
-		}
-		case "turn/interrupt":
-			return reply({});
-		default:
-			process.exit(45);
-	}
+  const { method, id, params } = JSON.parse(line);
+  const reply = (result) => send({ id, result });
+  switch (method) {
+    case "initialize":
+      return reply({});
+    case "initialized":
+      return;
+    case "config/read":
+      return reply({
+        config: {
+          agents: { enabled: false },
+          web_search: "disabled",
+          mcp_servers: {},
+          features: Object.fromEntries(
+            process.argv.flatMap((a, i) =>
+              a === "--disable" ? [[process.argv[i + 1], false]] : [],
+            ),
+          ),
+        },
+      });
+    case "account/read":
+      return reply({ account: { type: "chatgpt" } });
+    case "model/list":
+      return reply({
+        data: models.map((model) => ({ model })),
+        nextCursor: null,
+      });
+    case "thread/start":
+      assert.equal(params.sandbox, "read-only");
+      model = params.model;
+      assert.ok(models.includes(model));
+      return reply({
+        model,
+        thread: { id: threadId },
+        modelProvider: "openai",
+        sandbox: { type: "readOnly", networkAccess: false },
+      });
+    case "turn/start": {
+      assert.equal(params.threadId, threadId);
+      journal(model);
+      reply({ turn: { id: turnId } });
+      const prompt = params.input[0].text;
+      if (model === models[0]) {
+        assert.ok(prompt.startsWith('Plan only. Return ONLY JSON {"jobs":[1,2]}'));
+        return complete('{"jobs":[1,2]}');
+      }
+      assert.ok(prompt.startsWith("Answer as consultant."));
+      notify("item/agentMessage/delta", { delta: model + " active" });
+      if (model === models[2]) {
+        const timer = setInterval(() => {
+          if (fs.existsSync(path.join(__dirname, "release"))) {
+            clearInterval(timer);
+            complete("fixture-finish active and complete");
+          }
+        }, 40);
+      }
+      return;
+    }
+    case "turn/interrupt":
+      return reply({});
+    default:
+      process.exit(45);
+  }
 });

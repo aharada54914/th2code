@@ -3,7 +3,11 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
-type InputProps = Omit<InputPrimitive.Props & React.RefAttributes<HTMLInputElement>, "size" | "className"> & { className?: string;
+type InputProps = Omit<
+  InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
+  "size" | "className"
+> & {
+  className?: string;
   size?: "sm" | "compact" | "default" | "lg" | number;
   font?: "default" | "mono";
   unstyled?: boolean;

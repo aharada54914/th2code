@@ -12,53 +12,46 @@ const EFFORT = /^[a-z]{1,16}$/;
 const FIXED = /^(Codex|Claude)[^\n:：]{0,60}$/;
 
 async function probe(provider: Provider, adapter: Adapter) {
-	const c = context(provider, AbortSignal.timeout(30000));
-	const reported = new Map<string, string[]>();
-	c.reportEfforts = (model, list) => {
-		if (typeof model === "string" && Array.isArray(list))
-			reported.set(
-				model,
-				[...new Set(list)].filter((e) => typeof e === "string" && EFFORT.test(e)),
-			);
-	};
-	const started = performance.now();
-	try {
-		const list = await adapter.models(c);
-		const names = list.filter((m) => typeof m === "string" && NAME.test(m));
-		return {
-			provider,
-			status: names.length ? "OK" : "NO_MODELS",
-			ms: Math.round(performance.now() - started),
-			omitted: list.length - names.length,
-			models: names.map((model) => ({
-				model,
-				efforts: reported.get(model) ?? [],
-			})),
-		};
-	} catch (e) {
-		const message = e instanceof Error ? e.message : "";
-		return {
-			provider,
-			status: "FAILED",
-			ms: Math.round(performance.now() - started),
-			error: FIXED.test(message)
-				? message
-				: (e instanceof Error ? e.name : "unknown") + "（詳細非表示）",
-		};
-	} finally {
-		cleanup(c);
-	}
+  const c = context(provider, AbortSignal.timeout(30000));
+  const reported = new Map<string, string[]>();
+  c.reportEfforts = (model, list) => {
+    if (typeof model === "string" && Array.isArray(list))
+      reported.set(
+        model,
+        [...new Set(list)].filter((e) => typeof e === "string" && EFFORT.test(e)),
+      );
+  };
+  const started = performance.now();
+  try {
+    const list = await adapter.models(c);
+    const names = list.filter((m) => typeof m === "string" && NAME.test(m));
+    return {
+      provider,
+      status: names.length ? "OK" : "NO_MODELS",
+      ms: Math.round(performance.now() - started),
+      omitted: list.length - names.length,
+      models: names.map((model) => ({
+        model,
+        efforts: reported.get(model) ?? [],
+      })),
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "";
+    return {
+      provider,
+      status: "FAILED",
+      ms: Math.round(performance.now() - started),
+      error: FIXED.test(message)
+        ? message
+        : (e instanceof Error ? e.name : "unknown") + "（詳細非表示）",
+    };
+  } finally {
+    cleanup(c);
+  }
 }
 
-const results = [
-	await probe("claude-code", claude),
-	await probe("codex", codex),
-];
+const results = [await probe("claude-code", claude), await probe("codex", codex)];
 console.log(
-	JSON.stringify(
-		{ script: "scripts/probe-efforts.ts", inference: false, results },
-		null,
-		2,
-	),
+  JSON.stringify({ script: "scripts/probe-efforts.ts", inference: false, results }, null, 2),
 );
 process.exitCode = results.every((r) => r.status === "OK") ? 0 : 1;

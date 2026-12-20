@@ -7,7 +7,11 @@ function Switch({
   size = "default",
   mixed = false,
   ...props
-}: Omit<SwitchPrimitive.Root.Props, "className"> & { className?: string; size?: "default" | "sm"; mixed?: boolean }) {
+}: Omit<SwitchPrimitive.Root.Props, "className"> & {
+  className?: string;
+  size?: "default" | "sm";
+  mixed?: boolean;
+}) {
   return (
     <SwitchPrimitive.Root
       className={cn(

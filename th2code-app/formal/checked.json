@@ -13,23 +13,13 @@
       "fault": "budget",
       "expected_violation": "Capacity",
       "distinct": 38,
-      "trace": [
-        "Initial predicate",
-        "Start(a)",
-        "Start(b)",
-        "Start(c)"
-      ]
+      "trace": ["Initial predicate", "Start(a)", "Start(b)", "Start(c)"]
     },
     {
       "fault": "grant",
       "expected_violation": "GrantedBeforeWrite",
       "distinct": 37,
-      "trace": [
-        "Initial predicate",
-        "Start(a)",
-        "Run(a)",
-        "Apply(a)"
-      ]
+      "trace": ["Initial predicate", "Start(a)", "Run(a)", "Apply(a)"]
     },
     {
       "fault": "stale",
@@ -48,14 +38,7 @@
       "fault": "late",
       "expected_violation": "NoWriteAfterStop",
       "distinct": 148,
-      "trace": [
-        "Initial predicate",
-        "Start(a)",
-        "Approve(a)",
-        "Run(a)",
-        "Stop",
-        "Apply(a)"
-      ]
+      "trace": ["Initial predicate", "Start(a)", "Approve(a)", "Run(a)", "Stop", "Apply(a)"]
     },
     {
       "fault": "duplicate",

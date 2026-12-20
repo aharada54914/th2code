@@ -4,8 +4,8 @@
   "components": {
     "badge.tsx": "c73b0e5d1a54885d702ff193248e943a3424abd6285166d63d942c19d5dba03e",
     "button.tsx": "6efcbf235d83783bbb65e13b8985d7a76b9814cca7daf289adf0f3bca8f9bd49",
-    "input.tsx": "bf4eeb0454943777d0979ec08be7e460bc995126aac86e62988d02b56f3d90b9",
-    "switch.tsx": "ff08ec8b17af02b25f72c7908216bb69a053e24f3ef1a458197d338989794f92",
+    "input.tsx": "ebde1b2098e40d58fe826737cc819925f31b74301ad0567818dd537bcfddd652",
+    "switch.tsx": "91c6f7d2c6ebab488997ce35a0849267a1f246d3d2aa7da628fa927ad07e5af8",
     "textarea.tsx": "8237fbca703c1804b4fa1b2860d6c3b4288370655a7519a8705b96521e6f3e4e",
     "empty.tsx": "75749c54ab2c607076591c27247e72ca5e0a9458b04469377a28b0370033fa4a"
   },
@@ -16,11 +16,11 @@
   },
   "windowsJob": {
     "native/job.c": "e3365ae5bbad8a9ebd91e68bc98eac87c1f278ddd9c58d0e4dde49c384289325",
-    "scripts/build-job.mjs": "d912328ef6dfd95e95dfc8a05d49bcf4a9e1c0f2113580c003d3be6e6222166e",
+    "scripts/build-job.mjs": "bef5661952e0f957038664dff3cb472dbbab098f772c08e230ceaf2452d9e24a",
     "scripts/check-native.cjs": "586a481d5ccdebdcb233c3053a883e04fab7e27bb4d1b7c993e2eb4bd0e3fc37"
   },
   "macJob": {
     "native/mac-job.c": "167273554ddfa8586cedab1639da0e3fbbcc5677e49f355c49e369e5fb4aa32c",
-    "scripts/build-mac-job.mjs": "9dd45e816154db5546fdd6f59f97be1400af331e43ddcb649e2b9a691c208799"
+    "scripts/build-mac-job.mjs": "8baca76e2d5146eb1f38478c35e787be77fc4be4e53da0534aad44c7a0a4507f"
   }
 }
