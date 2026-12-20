@@ -1,5 +1,6 @@
 {
   "name": "th2code",
+  "desktopName": "th2code.desktop",
   "version": "0.1.0",
   "private": true,
   "description": "Local multi-agent desktop",
@@ -101,7 +102,8 @@
     },
     "linux": {
       "target": "AppImage",
-      "icon": "build/icon.png"
+      "icon": "build/icon-linux.png",
+      "syncDesktopName": true
     },
     "afterPack": "scripts/check-native.cjs"
   },

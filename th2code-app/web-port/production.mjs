@@ -39,10 +39,19 @@ if (helper) {
   copyFileSync(join(bin, helper), join(app, bin, helper));
 }
 
-const { name, productName, version, description, author, type } = JSON.parse(
+const { name, productName, desktopName, version, description, author, type } = JSON.parse(
   readFileSync("package.json", "utf8"),
 );
 writeFileSync(
   join(app, "package.json"),
-  JSON.stringify({ name, productName, version, description, author, main: "dist/main.cjs", type }),
+  JSON.stringify({
+    name,
+    productName,
+    desktopName,
+    version,
+    description,
+    author,
+    main: "dist/main.cjs",
+    type,
+  }),
 );

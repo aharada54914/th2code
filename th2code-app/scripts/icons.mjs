@@ -64,6 +64,8 @@ try {
   execFileSync("iconutil", ["-c", "icns", "-o", "build/icon.icns", iconset]);
   writeFileSync("build/icon.ico", ico(images));
   writeFileSync("build/icon.png", images.get(1024));
+  // The default hicolor theme indexes 512x512/apps but not 1024x1024/apps.
+  writeFileSync("build/icon-linux.png", images.get(512));
 } finally {
   await browser.close();
   rmSync(temp, { recursive: true, force: true });

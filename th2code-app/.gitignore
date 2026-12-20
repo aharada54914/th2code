@@ -17,5 +17,6 @@ src-tauri/gen/
 !/build/
 /build/*
 !/build/icon.png
+!/build/icon-linux.png
 !/build/icon.icns
 !/build/icon.ico
