@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="rim" x1="0" y1="82" x2="0" y2="942" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#6FD8C8" stop-opacity="0.75"/>
+<stop offset="0.16" stop-color="#14555A"/>
+<stop offset="1" stop-color="#021012"/>
+</linearGradient>
+<linearGradient id="body" x1="0" y1="88" x2="0" y2="936" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#0F5157"/>
+<stop offset="0.55" stop-color="#082F34"/>
+<stop offset="1" stop-color="#041A1D"/>
+</linearGradient>
+<radialGradient id="gloss" cx="512" cy="88" r="720" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/>
+<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="glow" cx="670" cy="516" r="290" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#3CF2D2" stop-opacity="0.30"/>
+<stop offset="0.55" stop-color="#3CF2D2" stop-opacity="0.08"/>
+<stop offset="1" stop-color="#3CF2D2" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="ivory" x1="0" y1="256" x2="0" y2="768" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#FFF9EC"/>
+<stop offset="1" stop-color="#E9D9BC"/>
+</linearGradient>
+<linearGradient id="mint" x1="568" y1="256" x2="812" y2="768" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#9BFFE6"/>
+<stop offset="0.5" stop-color="#3FEBCB"/>
+<stop offset="1" stop-color="#12B5A6"/>
+</linearGradient>
+</defs>
+<rect x="82" y="82" width="860" height="860" rx="192" fill="url(#rim)"/>
+<rect x="88" y="88" width="848" height="848" rx="186" fill="url(#body)"/>
+<rect x="88" y="88" width="848" height="848" rx="186" fill="url(#gloss)"/>
+<circle cx="670" cy="516" r="290" fill="url(#glow)"/>
+<g transform="translate(0 16)" fill="#01161A" fill-opacity="0.45">
+<path d="M212 256H436V336H364V542H436V400H516V768H436V618H364V768H284V336H212Z"/>
+<path d="M575.36 336.27A122 122 0 1 1 790.36 447.36L624.05 688H812V768H568V628.4L724.55 401.88A42 42 0 1 0 650.53 363.64A40 40 0 0 1 575.36 336.27Z"/>
+</g>
+<path fill="url(#ivory)" d="M212 256H436V336H364V542H436V400H516V768H436V618H364V768H284V336H212Z"/>
+<path fill="url(#mint)" d="M575.36 336.27A122 122 0 1 1 790.36 447.36L624.05 688H812V768H568V628.4L724.55 401.88A42 42 0 1 0 650.53 363.64A40 40 0 0 1 575.36 336.27Z"/>
+</svg>

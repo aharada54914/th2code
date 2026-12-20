@@ -1,4 +1,4 @@
-export const reason = "th2code では外部認証とリモート接続 を利用できません。";
+export const reason = "TH2code では外部認証とリモート接続を利用できません。";
 export function blocked() {
   throw new Error(reason);
 }

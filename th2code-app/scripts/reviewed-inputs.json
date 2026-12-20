@@ -17,7 +17,7 @@
   "windowsJob": {
     "native/job.c": "e3365ae5bbad8a9ebd91e68bc98eac87c1f278ddd9c58d0e4dde49c384289325",
     "scripts/build-job.mjs": "d912328ef6dfd95e95dfc8a05d49bcf4a9e1c0f2113580c003d3be6e6222166e",
-    "scripts/check-native.cjs": "f593595919b7865ee22a4241b3180662cc31455020fa4314007b0a4523f2cc81"
+    "scripts/check-native.cjs": "586a481d5ccdebdcb233c3053a883e04fab7e27bb4d1b7c993e2eb4bd0e3fc37"
   },
   "macJob": {
     "native/mac-job.c": "167273554ddfa8586cedab1639da0e3fbbcc5677e49f355c49e369e5fb4aa32c",

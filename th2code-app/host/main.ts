@@ -1,15 +1,17 @@
-import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, session } from "electron";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeFS from "node:fs";
 import { isolateKey } from "./engine.ts";
 import { createHost } from "./runtime.ts";
+declare const TH2_ICON_PNG: string;
 // Some AppImage launchers inject this switch when user namespaces fail.
 if (app.commandLine.hasSwitch("no-sandbox")) {
   console.error("TH2_SANDBOX_REQUIRED: サンドボックスが無効なため起動を中止しました");
   process.exit(78);
 }
 isolateKey();
+app.name = "TH2code";
 const bench = process.env.TH2_BENCH_DIR;
 if (bench !== undefined) {
   if (
@@ -19,7 +21,17 @@ if (bench !== undefined) {
   )
     throw Error("計測には新しい空のディレクトリが必要です");
   app.setPath("userData", bench);
+} else if (!app.commandLine.hasSwitch("user-data-dir")) {
+  // Preserve sessions and the single-instance lock on case-sensitive disks.
+  const defaultProfile = NodePath.join(app.getPath("appData"), app.name);
+  if (app.getPath("userData") === defaultProfile) {
+    const profile = NodePath.join(app.getPath("appData"), "th2code");
+    NodeFS.mkdirSync(profile, { recursive: true, mode: 0o700 });
+    app.setPath("userData", profile);
+    if (app.getPath("sessionData") === defaultProfile) app.setPath("sessionData", profile);
+  }
 }
+if (process.platform === "win32" && app.isPackaged) app.setAppUserModelId("local.th2code.desktop");
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-sync");
@@ -36,6 +48,12 @@ app.on("session-created", (ses) => {
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
+    const icon =
+      typeof TH2_ICON_PNG === "undefined"
+        ? undefined
+        : nativeImage.createFromBuffer(Buffer.from(TH2_ICON_PNG, "base64"));
+    if (icon?.isEmpty()) throw new Error("Invalid TH2code application icon");
+    if (icon && !app.isPackaged) app.dock?.setIcon(icon);
     const file = NodePath.join(__dirname, "index.html"),
       url = NodeURL.pathToFileURL(file).href;
     const ses = session.defaultSession;
@@ -52,7 +70,8 @@ else
       height: 880,
       minWidth: 760,
       minHeight: 560,
-      title: "th2code",
+      title: app.name,
+      icon,
       webPreferences: {
         additionalArguments: bench ? ["--th2-bench"] : [],
         spellcheck: false,

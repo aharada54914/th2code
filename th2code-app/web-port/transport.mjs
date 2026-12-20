@@ -9,7 +9,7 @@ async function readEmbeddedAsset(input, options) {
     comma < 0 ||
     (options?.method ?? input.method ?? "GET") !== "GET"
   ) {
-    throw new Error("Network requests are unavailable in th2code.");
+    throw new Error("Network requests are unavailable in TH2code.");
   }
   const header = url.slice(5, comma);
   const data = url.slice(comma + 1).split("#", 1)[0];
@@ -21,7 +21,7 @@ async function readEmbeddedAsset(input, options) {
 
 class UnavailableRequest {
   constructor() {
-    throw new Error("Network requests are unavailable in th2code.");
+    throw new Error("Network requests are unavailable in TH2code.");
   }
 }
 
@@ -70,10 +70,10 @@ export function transportSource(path, source) {
         "export interface PreviewStreamSelectMenu",
         `
         export function previewStreamDownloadUrl() {
-          throw new Error("Browser downloads are unavailable in th2code.");
+          throw new Error("Browser downloads are unavailable in TH2code.");
         }
         export async function uploadPreviewStreamFiles() {
-          throw new Error("Browser uploads are unavailable in th2code.");
+          throw new Error("Browser uploads are unavailable in TH2code.");
         }`,
       );
       replace(
@@ -83,7 +83,7 @@ export function transportSource(path, source) {
         export function createPreviewStreamClient(target, events) {
           let stopped = false;
           queueMicrotask(() => {
-            if (!stopped) events.onUnavailable?.("Browser streaming is unavailable in th2code.");
+            if (!stopped) events.onUnavailable?.("Browser streaming is unavailable in TH2code.");
           });
           return {
             send: () => false, setFrameCap: () => false, setPaused() {},
@@ -98,7 +98,7 @@ export function transportSource(path, source) {
         null,
         `
         export function createDeviceStreamClient(target, output, events) {
-          const unavailable = () => events.onStatus("error", "Device streaming is unavailable in th2code.");
+          const unavailable = () => events.onStatus("error", "Device streaming is unavailable in TH2code.");
           return {
             start: unavailable, stop() {}, setMjpegImage() {}, setDuoPanels() {},
             sendTouch: unavailable, sendRawTouch: unavailable, sendKey: unavailable,
@@ -111,7 +111,7 @@ export function transportSource(path, source) {
     case "packages/client-runtime/voice-input/stream.ts":
       return `export function openSpeechStream(input) {
         input.signal.throwIfAborted();
-        throw new Error("Live transcription is unavailable in th2code.");
+        throw new Error("Live transcription is unavailable in TH2code.");
       }`;
     case "packages/client-runtime/rpc/session.ts":
       replace("const SOCKET_OPEN_TIMEOUT =", "export class RpcSessionFactory", "");
@@ -121,7 +121,7 @@ export function transportSource(path, source) {
         `
         export const make = () => Effect.succeed(RpcSessionFactory.of({
           connect: () => Effect.fail(new ConnectionBlockedError({
-            reason: "unsupported", detail: "Remote sessions are unavailable in th2code.",
+            reason: "unsupported", detail: "Remote sessions are unavailable in TH2code.",
           })),
         }));`,
       );
@@ -167,7 +167,7 @@ export function transportSource(path, source) {
         "  const xhr = new XMLHttpRequest();",
         "const canOperate =",
         `
-          return Promise.reject(new Error("Remote uploads are unavailable in th2code."));
+          return Promise.reject(new Error("Remote uploads are unavailable in TH2code."));
         }`,
       );
       break;

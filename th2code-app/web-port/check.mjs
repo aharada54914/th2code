@@ -124,7 +124,7 @@ async function checkBlockedButton(button) {
 
 async function checkKeybindings(panel, content, search) {
   await panel
-    .getByText("Read-only. th2code uses built-in shortcuts and cannot save custom keybindings.", {
+    .getByText("Read-only. TH2code uses built-in shortcuts and cannot save custom keybindings.", {
       exact: true,
     })
     .waitFor();
@@ -147,7 +147,7 @@ async function checkKeybindings(panel, content, search) {
 
 async function checkDiagnostics(page, content, refresh) {
   await content
-    .getByText("Process metrics, traces and server logs are unavailable in th2code.", {
+    .getByText("Process metrics, traces and server logs are unavailable in TH2code.", {
       exact: true,
     })
     .waitFor();
@@ -364,7 +364,25 @@ async function run(feature, names, dir, saved, restart = false) {
     const sidebar = page.getByRole("button", { name: "Settings", exact: true });
     const modal = page.locator("[data-app-modal]");
     const panel = modal.locator('[data-workspace-area="settings"]');
+    async function checkBrand(container) {
+      assert.match(await container.innerText(), /\bTH2code\b/);
+      const logo = container.locator('img[src^="data:image/svg+xml"]');
+      await logo.waitFor();
+      await logo.evaluate((img) => img.decode());
+      assert.deepEqual(
+        await logo.evaluate((img) => [img.naturalWidth, img.naturalHeight]),
+        [1024, 1024],
+      );
+    }
     async function checkPrivacy() {
+      const oldLabel = await page.evaluate(() => {
+        const attrs = ["title", "aria-label", "alt", "placeholder"];
+        const labels = [document.title, document.body.innerText];
+        for (const node of document.querySelectorAll("[title],[aria-label],[alt],[placeholder]"))
+          for (const attr of attrs) labels.push(node.getAttribute(attr) ?? "");
+        return labels.some((s) => /\bT3[ \u00a0-]?Code\b|\bTH2code Code\b/i.test(s));
+      });
+      if (oldLabel) fail("legacy product label in visible text or accessibility metadata");
       if (
         /T3\s*Connect|telemetry|テレメトリ/i.test(await page.locator("body").innerText()) ||
         (await page
@@ -388,6 +406,9 @@ async function run(feature, names, dir, saved, restart = false) {
     if (executablePath) assert(await app.evaluate(({ app }) => app.isPackaged));
     if (!restart) await page.reload({ waitUntil: "load", timeout: 12000 });
     await sidebar.waitFor({ timeout: 12000 });
+    assert.equal(await app.evaluate(({ app }) => app.name), "TH2code");
+    const home = page.getByRole("link", { name: "TH2code home", exact: true });
+    await checkBrand(home);
     await checkPrivacy();
     await sidebar.click();
     await panel.locator("#language").waitFor();
@@ -432,6 +453,7 @@ async function run(feature, names, dir, saved, restart = false) {
             : panel.locator(target);
         await content.waitFor();
         if (!(await content.innerText()).trim()) throw Error(`empty ${target}`);
+        if (name === "about") await checkBrand(content);
         if (name === "archived") {
           await content.getByText("No archived threads", { exact: true }).waitFor();
           await content.getByText("Archive a thread", { exact: true }).waitFor();
@@ -453,10 +475,10 @@ async function run(feature, names, dir, saved, restart = false) {
           if (["scheduled-tasks", "connections", "access"].includes(name)) {
             const reason =
               name === "scheduled-tasks"
-                ? "Read-only. th2code cannot schedule tasks or receive webhooks."
+                ? "Read-only. TH2code cannot schedule tasks or receive webhooks."
                 : name === "access"
-                  ? "Read-only. th2code does not support pairing devices or granting remote access."
-                  : "Read-only. th2code runs locally and cannot add remote environments.";
+                  ? "Read-only. TH2code does not support pairing devices or granting remote access."
+                  : "Read-only. TH2code runs locally and cannot add remote environments.";
             await content.getByText(reason, { exact: true }).waitFor();
             await checkBlockedButton(control);
             assert.equal(
@@ -479,12 +501,12 @@ async function run(feature, names, dir, saved, restart = false) {
           if (!feature && locked.has(name)) {
             if (name === "labs") await checkHostSwitch(page, panel);
             const reason =
-              name === "threads" ? "Approval is required in th2code." : "Not supported by th2code.";
+              name === "threads" ? "Approval is required in TH2code." : "Not supported by TH2code.";
             await content.getByText(reason, { exact: true }).waitFor();
             if (name === "threads") {
               await panel
                 .locator("#new-threads")
-                .getByText("New threads run locally. Worktrees are unavailable in th2code.", {
+                .getByText("New threads run locally. Worktrees are unavailable in TH2code.", {
                   exact: true,
                 })
                 .waitFor();

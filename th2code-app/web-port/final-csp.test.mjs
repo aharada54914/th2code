@@ -3,7 +3,7 @@ import * as Test from "node:test";
 import { assertFinalCsp } from "./final-csp.mjs";
 
 const meta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">`;
-const html = `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">${meta}<title>th2code</title><link rel="stylesheet" href="./ui.css"></head><body style="margin:0"><div id="root"></div><script type="module" src="./ui.js"></script></body></html>`;
+const html = `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">${meta}<title>TH2code</title><link rel="stylesheet" href="./ui.css"></head><body style="margin:0"><div id="root"></div><script type="module" src="./ui.js"></script></body></html>`;
 
 Test.test("accepts the packaged desktop policy and module entry", () => {
   assertFinalCsp(html);

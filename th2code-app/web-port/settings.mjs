@@ -22,6 +22,12 @@ export function settingsSource(path, source) {
     case "LabsSettingsPanel.tsx":
       replace("{/* Clerk is only mounted", "<WorkflowsRow");
       replace("/** Signed out of T3 Connect", "function WorkflowsRow");
+      replace("        <AgentFeedbackRow />");
+      replace(
+        "/** Shows only when every machine in scope honors it;",
+        "function AgentFeedbackRow()",
+      );
+      replace("function AgentFeedbackRow()", "\n}", "", true);
       break;
     case "SettingsPanels.tsx":
       replace(
@@ -82,10 +88,10 @@ export function ${component}(${scheduled ? "" : "{ view }"}) {
         <SettingsRow
           title={scheduled ? gt\`Scheduling unavailable\` : gt\`This machine only\`}
           description={scheduled
-            ? gt\`Read-only. th2code cannot schedule tasks or receive webhooks.\`
+            ? gt\`Read-only. TH2code cannot schedule tasks or receive webhooks.\`
             : access
-              ? gt\`Read-only. th2code does not support pairing devices or granting remote access.\`
-              : gt\`Read-only. th2code runs locally and cannot add remote environments.\`}
+              ? gt\`Read-only. TH2code does not support pairing devices or granting remote access.\`
+              : gt\`Read-only. TH2code runs locally and cannot add remote environments.\`}
         />
       </SettingsSection>
     </SettingsPageContainer>
@@ -118,7 +124,7 @@ export function ${component}(${scheduled ? "" : "{ view }"}) {
         "        {shownGroups === null ?",
         `
       <p className="text-xs text-muted-foreground">
-        <T>Read-only. th2code uses built-in shortcuts and cannot save custom keybindings.</T>
+        <T>Read-only. TH2code uses built-in shortcuts and cannot save custom keybindings.</T>
       </p>
       <div className="flex flex-col gap-8">
 `,
@@ -154,6 +160,7 @@ export function ${component}(${scheduled ? "" : "{ view }"}) {
       break;
     case "settingsSearch.ts":
       for (const id of [
+        "agent-feedback",
         "guest-links",
         "update-track",
         "cli-command",

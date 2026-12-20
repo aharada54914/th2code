@@ -28,7 +28,7 @@ const unsupported = () =>
   Effect.fail(
     new ConnectionBlockedError({
       reason: "unsupported",
-      detail: "th2code では外部環境に接続できません。",
+      detail: "TH2code では外部環境に接続できません。",
     }),
   );
 

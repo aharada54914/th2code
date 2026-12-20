@@ -108,10 +108,7 @@ if (win)
   );
 NodeFS.cpSync(runtime, NodePath.join(root, resources, "runtime"), { recursive: true });
 if (mac) {
-  const icons = NodePath.join(stage, "th2code.iconset");
-  NodeFS.mkdirSync(icons);
-  NodeFS.copyFileSync("src-tauri/icons/icon.png", NodePath.join(icons, "icon_128x128.png"));
-  run("iconutil", ["-c", "icns", "-o", NodePath.join(root, resources, "th2code.icns"), icons]);
+  NodeFS.copyFileSync("build/icon.icns", NodePath.join(root, resources, "th2code.icns"));
   NodeFS.copyFileSync("src-tauri/Info.plist", NodePath.join(root, "Info.plist"));
   run("codesign", ["--force", "--deep", "--sign", "-", NodePath.join(base, "th2code.app")]);
 }

@@ -15,6 +15,7 @@ try {
     "adapters",
     "contract.ts",
     "scripts/build.mjs",
+    "build/icon.png",
     "scripts/chromium-network.mjs",
     "scripts/fixture.mjs",
     "scripts/packaged-web-ui.mjs",

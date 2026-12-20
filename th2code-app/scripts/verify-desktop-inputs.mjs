@@ -23,6 +23,7 @@ const workspace = resolve(import.meta.dirname, "../..");
 const dependencies = [
   "react",
   "react-dom",
+  "gt-react",
   "lucide-react",
   "tailwindcss",
   "@tailwindcss/vite",

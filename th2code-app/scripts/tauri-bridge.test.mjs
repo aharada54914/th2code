@@ -8,6 +8,29 @@ import { validatePreferences } from "./validate-electron-preferences.js";
 const source = (name) =>
   NodeFS.readFileSync(new URL("../src-tauri/src/" + name, import.meta.url), "utf8");
 
+NodeTest.test("Tauri uses the shared desktop icons and keeps its installation identity", () => {
+  const read = (name) =>
+    NodeFS.readFileSync(new URL("../src-tauri/" + name, import.meta.url), "utf8");
+  const config = JSON.parse(read("tauri.conf.json"));
+  NodeAssert.equal(config.productName, "TH2code");
+  NodeAssert.equal(config.identifier, "local.th2code.desktop");
+  NodeAssert.deepEqual(config.bundle.icon, [
+    "../build/icon.png",
+    "../build/icon.ico",
+    "../build/icon.icns",
+  ]);
+  const plist = read("Info.plist");
+  for (const [key, value] of Object.entries({
+    CFBundleName: config.productName,
+    CFBundleDisplayName: config.productName,
+    CFBundleIdentifier: config.identifier,
+    CFBundleExecutable: "th2code",
+    CFBundleIconFile: "th2code.icns",
+  })) {
+    NodeAssert.ok(plist.includes(`<key>${key}</key><string>${value}</string>`), key);
+  }
+});
+
 NodeTest.test("desktop targets preserve the Node architecture for native helpers", () => {
   for (const [platform, win, mac] of [
     ["win32", true, false],

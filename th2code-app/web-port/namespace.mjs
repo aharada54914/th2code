@@ -132,12 +132,6 @@ const keysByFile = {
 
 export function namespaceSource(path, source) {
   const file = path.replaceAll("\\", "/").match(/(?:^|\/)((?:apps\/web|packages)\/.*)$/)?.[1];
-  if (file === "apps/web/src/i18n/initializeI18n.ts") {
-    // privacySource inlines compact JSON. Drop the obsolete Hermes login message in every locale.
-    return source.replace(/([{,])"42134b796d771b20":"(?:[^"\\]|\\.)*"(,?)/g, (_, prefix, comma) =>
-      prefix === "{" ? "{" : comma,
-    );
-  }
   const keys = keysByFile[file];
   if (!keys) return source;
   return source.replace(/(["'`])(t3code[:._][\w.:-]+)(?=\1|\$\{)/g, (match, quote, key) =>

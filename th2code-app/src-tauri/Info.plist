@@ -2,7 +2,8 @@
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>th2code</string>
 <key>CFBundleIdentifier</key><string>local.th2code.desktop</string>
-<key>CFBundleName</key><string>th2code</string>
+<key>CFBundleName</key><string>TH2code</string>
+<key>CFBundleDisplayName</key><string>TH2code</string>
 <key>CFBundleIconFile</key><string>th2code.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>

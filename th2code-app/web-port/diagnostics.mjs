@@ -55,7 +55,7 @@ export function diagnosticsSource(path, source) {
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          <T>Process metrics, traces and server logs are unavailable in th2code.</T>
+          <T>Process metrics, traces and server logs are unavailable in TH2code.</T>
         </p>
       </SettingsSection>
     </SettingsPageContainer>

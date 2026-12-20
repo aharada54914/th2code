@@ -99,7 +99,12 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![dispatch, painted])
         .setup(move |app| {
-            let root = app.path().resource_dir()?.join("runtime");
+            // Linux looks under lib/<package name>. Keep the installation path
+            // tied to the executable even when the displayed product name changes.
+            let mut installation = app.package_info().clone();
+            installation.name = installation.crate_name.to_owned();
+            let root =
+                tauri::utils::platform::resource_dir(&installation, &app.env())?.join("runtime");
             let node = root.join(if cfg!(windows) { "node.exe" } else { "node" });
             let measuring = env::var_os("TH2_BENCH_DIR").is_some();
             let profile = if measuring {
@@ -117,7 +122,7 @@ fn main() {
             app.manage(Initialized::default());
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title("th2code")
+                    .title(app.package_info().name.as_str())
                     .inner_size(1370., 880.)
                     .min_inner_size(760., 560.)
                     .disable_drag_drop_handler()

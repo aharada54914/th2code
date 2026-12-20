@@ -1,6 +1,12 @@
-# th2code
+<p align="center">
+  <img src="./build/icon.png" width="96" height="96" alt="" />
+</p>
 
-親と子に異なる AI を割り当て、作業結果と差分を確認できるデスクトップアプリです。T3 Code の `apps/web` 本体を独自バックエンドに接続し、[MIT ライセンス](THIRD-PARTY.txt)で利用しています。上流のサーバー、T3 Connect、T3 の計測（テレメトリ）は含まず、起動しません。上流の全設定との同等性や、実機での合格は宣言しません。
+# TH2code
+
+親と子に異なる AI を割り当て、作業結果と差分を確認できるデスクトップアプリです。ここでは Electron 版と [Tauri 2 版](#tauri-2-版を試す)の起動方法、設定、[画面の構成と制限](#画面の構成と制限)を説明します。
+
+TH2code は T3 Code のソースコードを利用した非公式フォークです。T3 Tools, Inc. との提携関係はなく、同社による保守や公認もありません。[MIT ライセンス](THIRD-PARTY.txt)で提供されている `apps/web` を独自のバックエンドに接続し、上流のサーバー、クラウド連携、テレメトリを除外しています。
 
 ## 起動
 
@@ -136,8 +142,8 @@ node scripts/tauri.mjs --launch
 
 - 「切断」では確認が表示されます。切断すると、その接続を使う実行中のセッションも停止します。
 - 新しいスレッドは常にローカルで実行し、実行には承認が必要です。この設定は変更できません。
-- 非対応の worktrees、tools、secrets、スナップショットなどは、非表示にするか操作を制限しています。非対応の設定項目は「Not supported by th2code.」と表示され、変更できません。
-- T3 Connect、アップデートや CLI のインストール、計測データの書き出しなど、上流のクラウド連携や更新に関する項目は表示しません。
+- 非対応の worktrees、tools、secrets、スナップショットなどは、非表示にするか操作を制限しています。非対応の設定項目は「Not supported by TH2code.」と表示され、変更できません。
+- 上流のクラウド連携、アップデート、CLI のインストール、計測データの書き出しに関する項目は表示しません。
 - Settings の診断では、ローカルのセッション、イベント、承認待ちの質問、再試行を確認できます。
 - 読み上げで使えるのは、この端末のシステム音声だけです。
 
@@ -285,3 +291,9 @@ node scripts/privacy.mjs
 ```
 
 オフラインの検証一式は `npm run verify:offline` で実行できます。端末固有の検証記録や認証情報は含みません。
+
+### アプリアイコンを更新する
+
+サイドバーとアプリ情報には [共通のアイコン](web-port/brand/icon.svg)、タイムラインには[単色のロゴ](web-port/brand/glyph.svg)を使います。SVG を変更したら macOS で `npx playwright install chromium` を実行し、`npm run build:icons` で `build/icon.icns`、`build/icon.ico`、`build/icon.png` を再生成します。既存の Chromium を指定する場合は、実行ファイルのパスを `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` に設定してください。
+
+表示名は **TH2code** です。既存の設定と会話を引き継ぐため、アプリ ID、実行ファイル名、データ保存先は変更していません。

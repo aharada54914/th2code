@@ -199,6 +199,6 @@ async function startDesktop() {
 
 export const startup = startDesktop().catch((error: unknown) => {
   const root = document.getElementById("root");
-  if (root) root.textContent = "th2code を起動できませんでした。";
+  if (root) root.textContent = "TH2code を起動できませんでした。";
   throw error;
 });
