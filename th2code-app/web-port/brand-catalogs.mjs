@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 
 // Service names, wire identifiers, copyright notices and URLs must stay visible to the audit.
 const displayName =
-  /[a-zA-Z][\w+.-]*:\/\/[^\s"'<>\x60]+|(?<![\w@/\\])T3(?:[ \u00a0-]?Code(?=s?\b)|\b)/g;
+  /[a-zA-Z][\w+.-]*:\/\/[^\s"'<>\x60]+|(?<![\w@/\\])T3(?:(?:[ \u00a0]+|-)?(?:[cC]ode|CODE)(?=s?\b)|\b)/g;
 const reservedSuffix = /^(?:[ -](?:chat|connect|telemetry|relay|analytics)\b|(?:code)?\.\w|@)/i;
 const translatedCompound =
   /^-(?:Code|Servers?|Threads?|Tools?|Home|Prozess|Vorgänge|servern?s?|tråd(?:ar|ens)?|skrivbordsappen|verktyg|hemkatalog|hemmappen|process|åtgärder)(?!\p{L})/u;
