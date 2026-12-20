@@ -18,6 +18,14 @@ test("macOS・Linux のアプリアイコンは実ファイルで、透過 PNG �
   checkPng(resource("icon.png"), 1024);
 });
 
+test("Linux のランチャーは hicolor 対応の 512px アイコンと共通のデスクトップ ID を使う", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const { executableName, linux } = manifest.build;
+  assert.equal(manifest.desktopName, `${executableName}.desktop`);
+  assert.equal(linux.syncDesktopName, true);
+  checkPng(readFileSync(new URL("../" + linux.icon, import.meta.url)), 512);
+});
+
 test("Windows のアイコンに 16〜256px の全解像度の透過画像を収録する", () => {
   const icon = resource("icon.ico");
   assert.equal(icon.readUInt32LE(0), 0x10000);

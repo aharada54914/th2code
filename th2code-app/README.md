@@ -248,7 +248,7 @@ xvfb-run -a npm run verify:upstream
 
 ### アプリアイコンを更新する
 
-サイドバーとアプリ情報には [共通のアイコン](web-port/brand/icon.svg)、タイムラインには[単色のロゴ](web-port/brand/glyph.svg)を使います。SVG を変更したら macOS で `npx playwright install chromium` を実行し、`npm run build:icons` で `build/icon.icns`、`build/icon.ico`、`build/icon.png` を再生成します。既存の Chromium を指定する場合は、実行ファイルのパスを `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` に設定してください。
+サイドバーとアプリ情報には [共通のアイコン](web-port/brand/icon.svg)、タイムラインには[単色のロゴ](web-port/brand/glyph.svg)を使います。SVG を変更したら macOS で `npx playwright install chromium` を実行し、`npm run build:icons` で `build/icon.icns`、`build/icon.ico`、`build/icon.png`、Linux ランチャー用の `build/icon-linux.png`（512px）を再生成します。既存の Chromium を指定する場合は、実行ファイルのパスを `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` に設定してください。
 
 表示名は **TH2code** です。既存の設定と会話を引き継ぐため、アプリ ID、実行ファイル名、データ保存先は変更していません。
 
