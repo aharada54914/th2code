@@ -1,6 +1,5 @@
 {
   "name": "th2code",
-  "desktopName": "th2code.desktop",
   "version": "0.1.0",
   "private": true,
   "description": "Local multi-agent desktop",
@@ -107,5 +106,6 @@
     },
     "afterPack": "scripts/check-native.cjs"
   },
+  "desktopName": "th2code.desktop",
   "productName": "TH2code"
 }
