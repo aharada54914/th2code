@@ -90,6 +90,10 @@
         {
           "from": "native-bin/${arch}/th2-job.exe",
           "to": "th2-job.exe"
+        },
+        {
+          "from": "build/icon.ico",
+          "to": "icon.ico"
         }
       ]
     },

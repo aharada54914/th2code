@@ -27,6 +27,16 @@ test("Linux のランチャーは hicolor 対応の 512px アイコンと共通�
 });
 
 test("Windows のアイコンに 16〜256px の全解像度の透過画像を収録する", () => {
+  const { win, nsis } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  ).build;
+  assert.equal(win.icon, "build/icon.ico");
+  assert.equal(nsis.installerIcon, win.icon);
+  assert.equal(nsis.uninstallerIcon, win.icon);
+  assert.deepEqual(
+    win.extraResources.filter(({ to }) => to === "icon.ico"),
+    [{ from: win.icon, to: "icon.ico" }],
+  );
   const icon = resource("icon.ico");
   assert.equal(icon.readUInt32LE(0), 0x10000);
   const sizes = [];
