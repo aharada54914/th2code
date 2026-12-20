@@ -17,6 +17,9 @@ test("表示名を置き換えても URL・権利表記・サービス名・内�
     brandText("T3 Code home / T3 team / T3Code"),
     "TH2code home / TH2code team / TH2code",
   );
+  for (const spelling of ["T3code", "T3 code", "T3  Code", "T3\u00a0code", "T3CODE"]) {
+    assert.equal(brandText(spelling + " home"), "TH2code home");
+  }
   assert.equal(
     brandText("T3-Code-Startseite, T3-Tools, T3 Codes", true),
     "TH2code-Startseite, TH2code-Tools, TH2codes",
@@ -111,9 +114,12 @@ test("組み込み全言語でホームを引け、元の ID で除外した通�
     assert.match(home, /TH2code/, locale.value);
     if (locale.value === "ja") assert.equal(home, "TH2code ホーム");
     if (locale.value === "de") assert.match(messages.f932a5c20cca3fa7, /TH2code/);
-    assert.doesNotMatch(data, /\bT3\b|\bT3Code\b|\bt3code\b|TH2code[ -]Code/, locale.value);
+    // Only the existing checkout filename is valid in visible copy.
+    assert.doesNotMatch(data, /\bT3\b|\bt3\b(?!\.json\b)/, locale.value);
+    assert.doesNotMatch(data, /\bt3code\b|TH2code[ -]Code/i, locale.value);
     for (const id of [
       key("T3 Code home"),
+      "a9f2a7ce37dd18ec",
       "b1452506ac0b94fd",
       "42134b796d771b20",
       "7b70b87449bbc2ac",

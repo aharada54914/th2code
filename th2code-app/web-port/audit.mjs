@@ -25,7 +25,10 @@ function fail(kind, where) {
 // Service tags such as @t3tools/contracts/relay/RelayClientPrincipal are data.
 // Check actual module origins separately, including modules removed by tree shaking.
 const rules = [
-  ["legacy product copy", /\bT3(?:[ \u00a0-]?Code)\b|\bt3[ \u00a0]+code\b|\bTH2code Code\b/g],
+  [
+    "legacy product copy",
+    /\bT3(?:[ \u00a0]+|-)?(?:[cC]ode|CODE)\b|\bt3[ \u00a0]+(?:[cC]ode|CODE)\b|\bTH2code Code\b/g,
+  ],
   [
     "legacy examples",
     /(?:\[\d+(?:;\d+)*mt3code\b|\bt3code-pr-|\bt3\/(?:add-search|mobile-workflows)|\\nT3 )/g,
@@ -84,6 +87,9 @@ for (const sample of [
   "https://github.com/apps/t3-code-for-github/installations/new",
   "T3 Code",
   "T3Code",
+  "T3code",
+  "T3  Code",
+  "T3CODE",
   "\\x1b[1;36mt3code\\x1b[0m",
   "t3code-pr-42",
   "t3/mobile-workflows",

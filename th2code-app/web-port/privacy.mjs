@@ -13,7 +13,7 @@ function localCatalogs(path) {
   const english = read("en.json");
   const excluded =
     /\bt3(?: connect|\.chat|\.codes|@| (?:auth|pair|update|triage|browser|command|cli)\b)|(?:install|remove) t3\b|download the desktop app|t3 code (?:on your phone|app for iphone|collects pseudonymous)|app store google play|update (?:t3 code|the (?:t3 code )?desktop app|the server to|this environment's t3 code server)|t3 code's cli|update and restart t3 code|apple silicon build|t3 code updates|t3 code will download|release notes|update track|\b(?:relay|tunnels?|t3 chat)\b/i;
-  const launcher = /"c":"t3"|restart t3 with|add t3 to PATH|to run `t3`/i;
+  const launcher = /"c":"t3"|restart t3 with|another t3 at|add t3 to PATH|to run `t3`/i;
   const upstreamFeedback =
     /\b(?:t3 team|t3 feedback|agent feedback|use t3 desktop for automatic return|report t3 code problems they hit)\b/i;
   const ids = new Set(
