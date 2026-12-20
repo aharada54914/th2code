@@ -31,7 +31,8 @@ if (bench !== undefined) {
     if (app.getPath("sessionData") === defaultProfile) app.setPath("sessionData", profile);
   }
 }
-if (process.platform === "win32" && app.isPackaged) app.setAppUserModelId("local.th2code.desktop");
+const packagedWindows = process.platform === "win32" && app.isPackaged;
+if (packagedWindows) app.setAppUserModelId("local.th2code.desktop");
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-sync");
@@ -48,8 +49,10 @@ app.on("session-created", (ses) => {
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
-    const icon =
-      typeof TH2_ICON_PNG === "undefined"
+    // Retain the ICO path so Windows can load each window icon at its native size.
+    const icon = packagedWindows
+      ? nativeImage.createFromPath(NodePath.join(process.resourcesPath, "icon.ico"))
+      : typeof TH2_ICON_PNG === "undefined"
         ? undefined
         : nativeImage.createFromBuffer(Buffer.from(TH2_ICON_PNG, "base64"));
     if (icon?.isEmpty()) throw new Error("Invalid TH2code application icon");

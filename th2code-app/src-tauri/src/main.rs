@@ -162,6 +162,13 @@ fn main() {
         } => {
             status.store(code, Ordering::Release);
         }
+        // Wry sends None after the last window is destroyed. On noninteractive
+        // desktops Tao can wait indefinitely for a final WM_PAINT. End the GUI
+        // message loop here so RunEvent::Exit still shuts down the host.
+        #[cfg(target_os = "windows")]
+        tauri::RunEvent::ExitRequested { code: None, .. } => unsafe {
+            windows::Win32::UI::WindowsAndMessaging::PostQuitMessage(0);
+        },
         tauri::RunEvent::Exit => app.state::<Host>().shutdown(),
         _ => {}
     });

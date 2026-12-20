@@ -36,6 +36,12 @@ module.exports = async ({ electronPlatformName, appOutDir, arch, packager }) => 
     assert.equal(exe.readUInt32LE(12), 2); // MH_EXECUTE
     return;
   }
+  const icon = join(resources, "icon.ico");
+  assert.ok(lstatSync(icon).isFile(), "Expected a regular Windows application icon");
+  assert.ok(
+    readFileSync(icon).equals(readFileSync(join("build", "icon.ico"))),
+    "Windows application icon mismatch",
+  );
   const exe = readFileSync(join(resources, "th2-job.exe"));
   assert.deepEqual(exe, readFileSync(join("native-bin", cpu, "th2-job.exe")));
   const pe = exe.readUInt32LE(60);
