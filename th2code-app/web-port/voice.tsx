@@ -56,7 +56,7 @@ export function localVoice(
     uri: string;
     signal: AbortSignal;
     release: () => void;
-    stop?: () => void;
+    stop?: (() => void) | undefined;
     audio: Promise<Uint8Array>;
   };
   let current: Recording | null = null;
