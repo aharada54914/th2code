@@ -75,7 +75,7 @@ function connect() {
   const id = localEnvironmentId;
   const target = new PrimaryConnectionTarget({
     environmentId: id,
-    label: "th2code",
+    label: "TH2code",
     httpBaseUrl: "th2://local",
     wsBaseUrl: "th2://local",
   });

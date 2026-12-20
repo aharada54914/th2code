@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { createCatalogMapper } from "./brand-catalogs.mjs";
 
 const { readFileSync, readdirSync } = NodeFS;
 const { dirname, join } = NodePath;
@@ -9,23 +10,34 @@ const { dirname, join } = NodePath;
 function localCatalogs(path) {
   const dir = join(dirname(path), "translations");
   const read = (file) => JSON.parse(readFileSync(join(dir, file), "utf8"));
+  const english = read("en.json");
   const excluded =
     /\bt3(?: connect|\.chat|\.codes|@| (?:auth|pair|update|triage|browser|command|cli)\b)|(?:install|remove) t3\b|download the desktop app|t3 code (?:on your phone|app for iphone|collects pseudonymous)|app store google play|update (?:t3 code|the (?:t3 code )?desktop app|the server to|this environment's t3 code server)|t3 code's cli|update and restart t3 code|apple silicon build|t3 code updates|t3 code will download|release notes|update track|\b(?:relay|tunnels?|t3 chat)\b/i;
+  const launcher = /"c":"t3"|restart t3 with|add t3 to PATH|to run `t3`/i;
+  const upstreamFeedback =
+    /\b(?:t3 team|t3 feedback|agent feedback|use t3 desktop for automatic return|report t3 code problems they hit)\b/i;
   const ids = new Set(
-    Object.entries(read("en.json"))
-      .filter(
-        ([, value]) =>
-          excluded.test(JSON.stringify(value)) &&
-          !/SSH-managed tunnel|local SSH config, agent, and tunnels/i.test(JSON.stringify(value)),
-      )
+    Object.entries(english)
+      .filter(([, value]) => {
+        const text = JSON.stringify(value);
+        return (
+          (excluded.test(text) || upstreamFeedback.test(text) || launcher.test(text)) &&
+          !/SSH-managed tunnel|local SSH config, agent, and tunnels/i.test(text)
+        );
+      })
       .map(([id]) => id),
   );
+  // Retire upstream Hermes setup and the server update prompt before GT keys change.
+  ids.add("b1452506ac0b94fd");
+  ids.add("42134b796d771b20");
+  ids.add("7b70b87449bbc2ac");
+  const mapCatalog = createCatalogMapper(english, ids);
   const catalogs = [];
   for (const file of readdirSync(dir)) {
     if (!file.endsWith(".json") || file === "en.json") continue;
-    const messages = read(file);
-    for (const id of ids) delete messages[id];
-    catalogs.push(JSON.stringify(file.slice(0, -5)) + ": () => (" + JSON.stringify(messages) + ")");
+    const locale = file.slice(0, -5);
+    const messages = mapCatalog(read(file), locale);
+    catalogs.push(JSON.stringify(locale) + ": () => (" + JSON.stringify(messages) + ")");
   }
   return "{" + catalogs.join(",") + "}";
 }
@@ -58,6 +70,13 @@ export function privacySource(path, source) {
   }
 
   switch (file[1] + "/" + file[2]) {
+    case "apps/web/components/settings/CodexSetupSection.tsx":
+      // Only the upstream desktop app can receive this custom-scheme redirect.
+      // Leave provider sign-in and manual callback handling intact.
+      cut("import { codexAuthHandoffUrl }", "import { ChevronRightIcon, ExternalLinkIcon }");
+      cut("  const handoffUrl =", "  const waitingControl =");
+      cut("        {handoffUrl ? (", "      </div>\n    ) : null;\n  const callbackHelpContent");
+      break;
     case "apps/web/i18n/initializeI18n.ts":
       cut(
         "async function loadTranslations",

@@ -30,7 +30,7 @@ export function localManifest(metafiles) {
   };
   const entries = [
     {
-      name: "TH2Code (THIRD-PARTY.txt)",
+      name: "TH2code (THIRD-PARTY.txt)",
       version: null,
       kind: "custom",
       bundles: ["desktop"],

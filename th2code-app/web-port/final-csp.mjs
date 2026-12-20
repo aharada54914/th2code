@@ -5,7 +5,7 @@ const policy =
 const expected =
   '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">' +
   `<meta http-equiv="Content-Security-Policy" content="${policy}">` +
-  '<title>th2code</title><link rel="stylesheet" href="./ui.css"></head>' +
+  '<title>TH2code</title><link rel="stylesheet" href="./ui.css"></head>' +
   '<body style="margin:0"><div id="root"></div><script type="module" src="./ui.js"></script></body></html>';
 
 export function assertFinalCsp(html) {

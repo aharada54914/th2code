@@ -120,7 +120,7 @@ test("upstream settings retain the local controls without trace RPC or worktree 
     transformSync(source, { loader: "tsx" });
     return source;
   }
-  assert.match(panel("settingsLayout.tsx"), /Not supported by th2code/);
+  assert.match(panel("settingsLayout.tsx"), /Not supported by TH2code/);
   assert.doesNotMatch(panel("ProjectDefaultsSettings.tsx"), /SelectItem value="worktree"/);
   const diagnostics = panel("DiagnosticsSettings.tsx");
   assert.match(diagnostics, /useLocalDiagnostics\(environmentId\)/);

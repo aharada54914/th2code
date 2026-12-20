@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Local multi-agent desktop",
-  "author": "th2code contributors",
+  "author": "TH2code contributors",
   "type": "module",
   "main": "scripts/start.mjs",
   "scripts": {
@@ -12,6 +12,7 @@
     "stage:desktop": "node web-port/production.mjs && node scripts/start.mjs --stage",
     "dev:desktop": "node web-port/desktop.mjs",
     "build": "node scripts/build.mjs",
+    "build:icons": "node scripts/icons.mjs",
     "pretest": "node scripts/prepare-job.mjs",
     "test": "node --import tsx --test \"test/*.test.ts\" \"web-port/*.test.mjs\" && node --test \"web-port/state/*.test.mjs\"",
     "check": "tsc --noEmit",
@@ -59,6 +60,7 @@
   },
   "build": {
     "appId": "local.th2code.desktop",
+    "executableName": "th2code",
     "directories": {
       "app": ".audit/production",
       "output": "release"
@@ -69,6 +71,7 @@
     ],
     "mac": {
       "target": "dmg",
+      "icon": "build/icon.icns",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "録音ボタンを押したときに、音声をこの端末で文字に変換します。"
       },
@@ -82,6 +85,7 @@
     },
     "win": {
       "target": "nsis",
+      "icon": "build/icon.ico",
       "extraResources": [
         {
           "from": "native-bin/${arch}/th2-job.exe",
@@ -90,14 +94,18 @@
       ]
     },
     "nsis": {
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "packElevateHelper": false
     },
     "toolsets": {
       "appimage": "1.0.3"
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "icon": "build/icon.png"
     },
     "afterPack": "scripts/check-native.cjs"
-  }
+  },
+  "productName": "TH2code"
 }

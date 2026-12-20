@@ -9,3 +9,10 @@ native-bin/
 artifacts/verification/*
 !artifacts/verification/.gitkeep
 .env*
+
+# Distribute only the reviewed application icons from the build resources.
+!/build/
+/build/*
+!/build/icon.png
+!/build/icon.icns
+!/build/icon.ico

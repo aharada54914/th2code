@@ -25,6 +25,10 @@ for (const name of ["main", "preload"]) {
     define: {
       "import.meta.dirname": "__dirname",
       TEST_PROJECT: replay ? "process.env.TH2_FIXTURE" : '""',
+      // The stage and ASAR contain only the audited bundles and shell.
+      ...(name === "main" && {
+        TH2_ICON_PNG: JSON.stringify(readFileSync("build/icon.png", "base64")),
+      }),
     },
     plugins: replay
       ? [
@@ -92,5 +96,5 @@ if (!replay)
   );
 writeFileSync(
   dir + "/index.html",
-  `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"><title>th2code</title><link rel="stylesheet" href="./ui.css"></head><body style="margin:0"><div id="root"></div><script src="./ui.js"></script></body></html>`,
+  `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"><title>TH2code</title><link rel="stylesheet" href="./ui.css"></head><body style="margin:0"><div id="root"></div><script src="./ui.js"></script></body></html>`,
 );

@@ -55,7 +55,7 @@ export const environmentUpdateStatesAtom =`,
         source.slice(lock);
       replace(
         "lackingPermissionMessage()",
-        'settingKeys.includes("defaultRuntimeMode") ? gt`Approval is required in th2code.` : gt`Not supported by th2code.`',
+        'settingKeys.includes("defaultRuntimeMode") ? gt`Approval is required in TH2code.` : gt`Not supported by TH2code.`',
       );
       replace(
         "const renderedStatus = status;",
@@ -82,7 +82,7 @@ export const environmentUpdateStatesAtom =`,
       );
       replace(
         "Default permissions for new threads. Projects can override them.",
-        "New threads require approval in th2code.",
+        "New threads require approval in TH2code.",
       );
       const start = source.indexOf("  const workspaceRow = (");
       const end = source.indexOf("  const fallbackRow =", start);
@@ -93,7 +93,7 @@ export const environmentUpdateStatesAtom =`,
     <SettingsRow
       id={searchableSetting("new-threads").id}
       title={gt\`Workspace\`}
-      description={gt\`New threads run locally. Worktrees are unavailable in th2code.\`}
+      description={gt\`New threads run locally. Worktrees are unavailable in TH2code.\`}
       control={<span>{resolveEnvModeLabel("local", m)}</span>}
     />
   );

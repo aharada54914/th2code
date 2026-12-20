@@ -1,4 +1,4 @@
-/*! T3 Code 8e80494b248737f58b606ccc65282a21a87943be apps/web/src/speech/pcmResampler.ts
+/*! Upstream 8e80494b248737f58b606ccc65282a21a87943be apps/web/src/speech/pcmResampler.ts
 MIT License
 
 Copyright (c) 2026 T3 Tools Inc.

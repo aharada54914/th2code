@@ -26,10 +26,17 @@ function fail(kind, where) {
 // Service tags such as @t3tools/contracts/relay/RelayClientPrincipal are data.
 // Check actual module origins separately, including modules removed by tree shaking.
 const rules = [
+  ["legacy product copy", /\bT3(?:[ \u00a0-]?Code)\b|\bt3[ \u00a0]+code\b|\bTH2code Code\b/g],
+  [
+    "legacy examples",
+    /(?:\[\d+(?:;\d+)*mt3code\b|\bt3code-pr-|\bt3\/(?:add-search|mobile-workflows)|\\nT3 )/g,
+  ],
+  ["legacy auth handoff", /\bt3code-dev\b/g],
   [
     "external package",
     /@(?!t3tools\/(?:(?:contracts|shared|client-runtime)(?=[/"\x27\x60\s]|$)|web\/environments\/primary\/httpClient\/PrimaryEnvironmentHttpClient"))t3[\w-]*\/[\w-]+/gi,
   ],
+  ["upstream GitHub App", /github\.com\/apps\/t3-code-for-github\b/gi],
   [
     "T3 endpoint",
     /\bt3\.(?:codes?|chat|tools|gg)\b|\bt3code\.(?:com|dev|app|codes?)\b|\bt3(?:code)?:\/\//gi,
@@ -64,6 +71,17 @@ const rules = [
   ],
 ];
 for (const sample of [
+  "https://github.com/apps/t3-code-for-github/installations/new",
+  "T3 Code",
+  "T3Code",
+  "\\x1b[1;36mt3code\\x1b[0m",
+  "t3code-pr-42",
+  "t3/mobile-workflows",
+  "Search\\nSearching\\nSearched\\nT3 tools",
+  "T3-Code",
+  "T3\\x20Code",
+  "T3\u00a0Code",
+  "t3code-dev",
   "https://ingest.t3.codes",
   "wss://relay.t3code.dev",
   "T3 Connect",
@@ -88,6 +106,8 @@ for (const sample of [
     sample,
   );
 for (const sample of [
+  "TH2code",
+  "T3 Tools, Inc.",
   "@t3tools/contracts/relay",
   "@t3tools/shared",
   "@t3tools/client-runtime",
@@ -286,25 +306,24 @@ const origins = [];
 const forbidden =
   /(?:^|\/)(?:__tests__|__fixtures__|fixtures?|tests?|\.audit|upstream|\.repos|apps\/(?:server|desktop)|@(?:clerk|sentry|segment|opentelemetry)|posthog[^/]*|electron-updater)(?:\/|$)|\.(?:test|spec|fixture)\.[cm]?[jt]sx?$/i;
 const service =
-  /apps\/web\/src\/(?:components\/)?(?:cloud|clerk|observability)\/|packages\/(?:client-runtime\/src\/relay\/(?!errorPresentation\.ts$)|shared\/src\/(?:connectAuth|relayTracing|providerAuthReturnUrl|cliRelease)\.ts$)|client-runtime\/src\/environment\/(?!index\.ts$|descriptor\.ts$|scoped\.ts$|endpoint\.ts$)/;
+  /apps\/web\/src\/(?:components\/)?(?:cloud|clerk|observability)\/|packages\/(?:client-runtime\/src\/relay\/(?!errorPresentation\.ts$)|shared\/src\/(?:connectAuth|codexAuthHandoff|relayTracing|providerAuthReturnUrl|cliRelease)\.ts$)|client-runtime\/src\/environment\/(?!index\.ts$|descriptor\.ts$|scoped\.ts$|endpoint\.ts$)/;
 for (const key of entries) {
   if (key === "<define:import.meta.env>" || key === "web-port/desktop.tsx") continue;
-  const path = slash(key).replace(/^(?:raw|inline|url|worker|worker&url|git-icon):/, "");
+  const path = slash(key).replace(/^(?:raw|inline|url|worker|worker&url):/, "");
   const local = slash(relative(app, resolve(app, path)));
   if (
     forbidden.test(path) ||
     forbidden.test(local) ||
     service.test(local) ||
+    /\/components\/T3(?:Wordmark|AppIcon)\.tsx$/.test(local) ||
     /\/(?:backgroundActivityReporter|rpc\/backgroundActivity|telemetryId)\.ts$/.test(local) ||
-    !/^(?:web-port\/|\.\.\/(?:apps\/web\/(?:src\/|gt\.config\.json$)|packages\/[^/]+\/src\/|node_modules\/|assets\/prod\/t3-black-web-apple-touch-180\.png$))/.test(
+    !/^(?:web-port\/|\.\.\/(?:apps\/web\/(?:src\/|gt\.config\.json$)|packages\/[^/]+\/src\/|node_modules\/))/.test(
       local,
     )
   ) {
     fail("input", local);
     continue;
   }
-  if (key.startsWith("git-icon:") && local === "../assets/prod/t3-black-web-apple-touch-180.png")
-    continue;
   const file = key.startsWith("worker&url:") ? local.replace(/\.js$/, "") : local;
   const absolute = resolve(app, file);
   if (realpathSync(absolute) !== absolute || !lstatSync(absolute).isFile()) {
@@ -312,6 +331,9 @@ for (const key of entries) {
     continue;
   }
   origins.push([file, sha(readFileSync(absolute))]);
+}
+for (const asset of ["brand/icon.svg", "brand/glyph.svg", "boundary/brand.js"]) {
+  if (!origins.some(([file]) => file === "web-port/" + asset)) fail("missing branding", asset);
 }
 for (const name of ["app.js", "app.css"]) {
   const graph = outputs[out + "/" + name]?.inputs;
@@ -337,7 +359,7 @@ const expectedHtml = `<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>th2code</title><link rel="stylesheet" href="./app.css">
+<title>TH2code</title><link rel="stylesheet" href="./app.css">
 </head><body><div id="root"></div><script type="module" src="./app.js"></script></body></html>
 `;
 const validPolicy = (html) => html === expectedHtml;

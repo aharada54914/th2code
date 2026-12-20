@@ -214,7 +214,7 @@ export function Workspace(props: WorkspaceProps) {
           <div className="relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pl-(--workspace-controls-left) pr-3">
             {trigger}
             <span className="inline-flex min-w-0 flex-1 items-baseline gap-1 text-sm font-medium tracking-tight">
-              th2code
+              TH2code
             </span>
             <Button
               variant="ghost"

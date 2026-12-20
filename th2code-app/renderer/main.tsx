@@ -1943,7 +1943,7 @@ function truncate(text: string, max: number): string {
 }
 
 document.documentElement.lang = "ja";
-document.title = "th2code";
+document.title = "TH2code";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("#root が見つかりません");

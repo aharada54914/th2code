@@ -17,6 +17,7 @@ import { licenseSource } from "./licenses.mjs";
 import { modelSource } from "./models.mjs";
 import { namespaceSource } from "./namespace.mjs";
 import { preferencesSource } from "./preferences.mjs";
+import { brandSource } from "./branding.mjs";
 import { privacySource } from "./privacy.mjs";
 import { projectSource } from "./project.mjs";
 import { settingsSource } from "./settings.mjs";
@@ -174,12 +175,6 @@ function isolatedSource(file, source) {
       "Pull requests are unavailable.",
     );
   }
-  if (file.endsWith("/i18n/initializeI18n.ts")) {
-    // Retire the matching server update instruction in every inline locale.
-    return source.replace(/([{,])"7b70b87449bbc2ac":"(?:[^"\\]|\\.)*"(,?)/g, (_, prefix, comma) =>
-      prefix === "{" ? "{" : comma,
-    );
-  }
   return source;
 }
 
@@ -250,7 +245,9 @@ const assets = {
         return { contents, loader };
       };
       if (path.startsWith(packages + sep)) {
-        return checked(isolatedSource(file, read(path)));
+        const contents = isolatedSource(file, read(path));
+        assertNoTracking(file, contents);
+        return checked(brandSource(file, contents));
       }
       if (path === join(port, "session.ts")) {
         return checked(actionSource(file, archiveSource(file, read(path))));
@@ -272,6 +269,7 @@ const assets = {
       source = wasmSource(file, source);
       source = isolatedSource(file, source);
       assertNoTracking(file, source);
+      source = brandSource(file, source);
       if (path === join(src, "components/files/pdfDocument.ts")) source = pdfAssets(source);
       const imports = [];
       source = source.replace(/new URL\("([^"]+\.worker\.ts)", import\.meta\.url\)/g, (_, name) => {
@@ -305,7 +303,7 @@ writeFileSync(
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>th2code</title><link rel="stylesheet" href="./app.css">
+<title>TH2code</title><link rel="stylesheet" href="./app.css">
 </head><body><div id="root"></div><script type="module" src="./app.js"></script></body></html>
 `,
 );

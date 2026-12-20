@@ -20,12 +20,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-T3 Code desktop frontend — Copyright (c) 2026 T3 Tools Inc.
+Desktop frontend — Copyright (c) 2026 T3 Tools Inc.
 
-TH2Code uses the full T3 Code web frontend from apps/web/src, including
+TH2code uses the web frontend from apps/web/src, including
 the settings screens, styles, and shared client code from packages/, under
 the MIT license above. The desktop port in web-port adapts the frontend
-to TH2Code's independent local backend. Third-party dependency and asset
+to TH2code's independent local backend. Third-party dependency and asset
 notices are included in the desktop app's Open Source Licenses screen.
 
 Earlier renderer adaptations under the same MIT license (apps/web/src)
@@ -35,7 +35,7 @@ Earlier renderer adaptations under the same MIT license (apps/web/src)
   (Input and Switch narrow className to a string)
   lib/utils.ts -> renderer/lib/utils.ts (cn and Tailwind merge configuration only)
 
-Additional T3 Code UI adaptations under the same MIT license
+Additional UI adaptations under the same MIT license
 (source names relative to apps/web/src/components, targets under renderer)
 
   draft/ChatComposer.tsx and draft/DraftHeroProjectHeading.tsx

@@ -132,7 +132,7 @@ const policy =
 const expectedHtml =
   '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">' +
   `<meta http-equiv="Content-Security-Policy" content="${policy}">` +
-  '<title>th2code</title><link rel="stylesheet" href="./ui.css"></head>' +
+  '<title>TH2code</title><link rel="stylesheet" href="./ui.css"></head>' +
   '<body style="margin:0"><div id="root"></div><script src="./ui.js"></script></body></html>';
 const validPolicy = (html) => html === expectedHtml;
 const html = readFileSync("dist/index.html", "utf8");

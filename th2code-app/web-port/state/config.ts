@@ -62,7 +62,7 @@ export function localConfig(
   return {
     environment: {
       environmentId,
-      label: "th2code",
+      label: "TH2code",
       serverVersion: APP_VERSION,
       capabilities,
       platform: {

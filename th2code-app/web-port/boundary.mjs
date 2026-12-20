@@ -26,6 +26,7 @@ function redirectWeb(target, ...sources) {
 }
 
 redirectWeb("activity", "lib/backgroundActivityReporter");
+redirectWeb("brand", "components/T3Wordmark", "components/T3AppIcon");
 redirectWeb("links", "branding", "legalLinks");
 redirectWeb("runtime", "lib/runtime");
 redirectWeb("platform", "connection/platform");
@@ -69,7 +70,7 @@ export default {
       if (
         /\/apps\/web\/src\/(?:components\/)?(?:cloud|clerk|observability)\//.test(file) ||
         /\/packages\/client-runtime\/src\/relay\/(?!errorPresentation\.ts$)/.test(file) ||
-        /\/packages\/shared\/src\/(?:connectAuth|providerAuthReturnUrl|relayTracing)\.ts$/.test(
+        /\/packages\/shared\/src\/(?:connectAuth|codexAuthHandoff|providerAuthReturnUrl|relayTracing)\.ts$/.test(
           file,
         )
       ) {
