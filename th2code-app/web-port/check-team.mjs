@@ -117,6 +117,37 @@ async function exercise(page) {
   await homeLink.click();
   assert.deepEqual(await entry(), beforeHome);
   const draft = page.getByTestId("composer-editor");
+  const settings = page.locator('[data-app-modal] [data-workspace-area="settings"]');
+  await button("Settings").click();
+  await page.locator('[data-app-modal] [data-settings-section="/settings/appearance"]').click();
+  const slider = page.locator("#glass-opacity");
+  const originalOpacity = await slider.inputValue();
+  const setOpacity = async (value) => {
+    await slider.fill(value);
+    await page.waitForFunction(
+      (value) => document.documentElement.style.getPropertyValue("--glass-opacity") === value + "%",
+      value,
+    );
+  };
+  const composerFilter = () =>
+    page.locator('[data-testid="composer-editor"]:not([data-app-modal] *)').evaluate((editor) => {
+      const shell = editor.closest('[data-slot="composer-shell"]');
+      const surface = shell.hasAttribute("data-context-row")
+        ? editor.closest('[data-slot="composer-host"]')
+        : shell;
+      return getComputedStyle(surface, "::before").backdropFilter;
+    });
+  await setOpacity("95");
+  const blurred = await composerFilter();
+  assert.match(blurred, /blur\((?!0px\))/);
+  await setOpacity("100");
+  assert.equal(await composerFilter(), "none");
+  await setOpacity("95");
+  assert.equal(await composerFilter(), blurred);
+  await setOpacity(originalOpacity);
+  await settings.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  await settings.waitFor({ state: "hidden" });
+  await draft.waitFor();
   await draft.click();
   const blocked = await draft.evaluate((element) => {
     const key = "AIza" + "AB1cd".repeat(7);
@@ -144,7 +175,6 @@ async function exercise(page) {
     await page.getByRole("option", { name: "codex / " + model }).click();
   }
   await page.locator('[data-slot="select-popup"]:visible').waitFor({ state: "hidden" });
-  const settings = page.locator('[data-app-modal] [data-workspace-area="settings"]');
   await settings.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   await settings.waitFor({ state: "hidden" });
   await submit(page, task);

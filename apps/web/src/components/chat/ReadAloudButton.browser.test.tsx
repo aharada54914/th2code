@@ -94,32 +94,62 @@ it("renders only changes to this reply’s action or error", async () => {
     .spyOn(readAloudController, "getSnapshot")
     .mockImplementation(speech.getSnapshot);
   const commit = vi.fn();
-  await using screen = await render(
-    <TooltipProvider delay={0}>
-      <Profiler id="a" onRender={commit}>
-        <ReadAloudButton id="a" text="Hello" />
-      </Profiler>
-    </TooltipProvider>,
+  // Keep the popup closed so its layout updates don't count as speech updates.
+  await using _screen = await render(
+    <Profiler id="a" onRender={commit}>
+      <ReadAloudButton id="a" text="Hello" />
+    </Profiler>,
   );
-  const button = screen.getByRole("button");
-  const tooltipText = () => document.querySelector('[data-slot="tooltip-popup"]')?.textContent;
+  const expectRender = async (state: ReadAloudState) => {
+    commit.mockClear();
+    await speech.publish(state);
+    expect(commit).toHaveBeenCalled();
+  };
+
+  await expectRender({ id: "a", status: "loading" });
+  await expectRender({ id: "a", status: "playing" });
+  commit.mockClear();
+  await speech.publish({ id: "a", status: "playing" });
+  expect(commit).not.toHaveBeenCalled();
+
+  await expectRender({ id: "a", status: "paused" });
+  await expectRender({ id: "a", status: "error", error: "Voice unavailable" });
+  await expectRender({ id: "a", status: "error", error: "stop" });
+  await expectRender({ id: "a", status: "error", error: "" });
+  await expectRender({ id: null, status: "idle" });
   commit.mockClear();
   await speech.publish({ id: "b", status: "playing" });
   await speech.publish({ id: "b", status: "error", error: "Other reply" });
   expect(commit).not.toHaveBeenCalled();
+});
+
+it("updates the hovered tooltip and ARIA attributes as speech changes", async () => {
+  using _settings = withReadAloudSettings({ ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" });
+  const speech = createSpeechStore();
+  using _subscribe = vi
+    .spyOn(readAloudController, "subscribe")
+    .mockImplementation(speech.subscribe);
+  using _snapshot = vi
+    .spyOn(readAloudController, "getSnapshot")
+    .mockImplementation(speech.getSnapshot);
+  await using screen = await render(
+    <TooltipProvider delay={0}>
+      <ReadAloudButton id="a" text="Hello" />
+    </TooltipProvider>,
+  );
+  const button = screen.getByRole("button");
+  const tooltipText = () => document.querySelector('[data-slot="tooltip-popup"]')?.textContent;
+  await speech.publish({ id: "b", status: "playing" });
+  await speech.publish({ id: "b", status: "error", error: "Other reply" });
   await userEvent.hover(button);
   await expect.poll(tooltipText).toBe("Read aloud");
 
-  commit.mockClear();
   await speech.publish({ id: "a", status: "loading" });
   await expect.poll(tooltipText).toBe("Cancel speech generation");
   await speech.publish({ id: "a", status: "playing" });
   await expect.element(button).toHaveAttribute("aria-pressed", "true");
   await expect.poll(tooltipText).toBe("Stop reading");
-  expect(commit).toHaveBeenCalled();
-  commit.mockClear();
   await speech.publish({ id: "a", status: "playing" });
-  expect(commit).not.toHaveBeenCalled();
   await speech.publish({ id: "a", status: "paused" });
   await expect.element(button).toHaveAttribute("aria-label", "Resume reading");
 

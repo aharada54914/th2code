@@ -2340,6 +2340,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   });
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;
+  const onVoiceSetupOpenChange = useStableCallback(speechInput.setup.setOpen);
+  const onVoiceSetupDownload = useStableCallback(() => void speechInput.setup.download());
+  const onVoiceSetupCancelDownload = useStableCallback(
+    () => void speechInput.setup.cancelDownload(),
+  );
+  const onVoiceSetupStartRecording = useStableCallback(
+    () => void speechInput.setup.startRecording(),
+  );
   // Another question in the same card may still be recording or transcribing while on the last question.
   const otherQuestionVoiceActive =
     speechInput.busyElsewhere &&
@@ -5123,11 +5131,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       language={speechInput.setup.language}
                       downloading={speechInput.setup.downloading}
                       error={speechInput.setup.error}
-                      onOpenChange={speechInput.setup.setOpen}
+                      onOpenChange={onVoiceSetupOpenChange}
                       onRetryCatalog={speechInput.setup.retryCatalog}
-                      onDownload={() => void speechInput.setup.download()}
-                      onCancelDownload={() => void speechInput.setup.cancelDownload()}
-                      onStartRecording={() => void speechInput.setup.startRecording()}
+                      onDownload={onVoiceSetupDownload}
+                      onCancelDownload={onVoiceSetupCancelDownload}
+                      onStartRecording={onVoiceSetupStartRecording}
                     />
                   </ComposerFooterPrimaryActions>
                 </div>
