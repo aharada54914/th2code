@@ -114,9 +114,17 @@ it("closes a nested tooltip when exiting both nested and enclosing triggers dire
 });
 
 it("keeps a held side popup in place when its trigger moves as the pointer enters the popup", async () => {
+  const { innerWidth, innerHeight } = window;
+  await using _viewport = {
+    async [Symbol.asyncDispose]() {
+      await page.viewport(innerWidth, innerHeight);
+    },
+  };
+  await page.viewport(1280, 800);
+
   await using screen = await render(
     <SharedTooltipProvider>
-      <div className="group flex w-80 justify-end p-2">
+      <div data-testid="row" className="group flex w-80 justify-end p-2">
         {/* Like a sidebar row whose hover actions push its badge aside, then hide when the row loses hover. */}
         <SharedTooltipTrigger
           label="Linked pull request"
@@ -133,9 +141,14 @@ it("keeps a held side popup in place when its trigger moves as the pointer enter
   );
 
   const trigger = screen.getByRole("button", { name: "Badge" });
+  const restingLeft = trigger.element().getBoundingClientRect().left;
+  await userEvent.hover(screen.getByTestId("row"));
+  expect(trigger.element().getBoundingClientRect().left).toBeLessThan(restingLeft);
+
   await userEvent.hover(trigger);
   const label = page.getByText("Linked pull request");
   await expect.element(label).toBeVisible();
+  expect(trigger.element().matches(":hover")).toBe(true);
   const popup = label.element().closest<HTMLElement>('[data-slot="tooltip-popup"]')!;
   const triggerLeft = trigger.element().getBoundingClientRect().left;
   await vi.waitFor(() =>
