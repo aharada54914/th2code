@@ -1499,6 +1499,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     routeThreadKey,
     threadRef: citationThreadRef,
     markdownCwd,
+    readAloudEnabled: readFromHere !== undefined,
     resolvedTheme,
     workspaceRoot,
     windowsHost,

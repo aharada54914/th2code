@@ -58,6 +58,8 @@ function Probe({ source }: { source: ReviewDiffPreviewSource }) {
   return (
     <>
       <button onClick={() => files.requestFile("f.txt")}>Open f</button>
+      <button onClick={files.loadNextFiles}>Load next</button>
+      <button onClick={files.restoreNextFiles}>Restore</button>
       <output>Pending files: {files.remainingFileCount}</output>
       {files.renderableFiles.map((file) => (
         <div key={`${file.name}:${file.type}`}>
@@ -125,4 +127,49 @@ it("retains automatic and explicitly opened files through metadata insertion, re
   await expect.element(screen.getByText("f.txt:loaded")).toBeVisible();
   await act(() => registry.set(atom, loaded));
   await expect.element(screen.getByText("f.txt:loaded")).toBeVisible();
+});
+
+it("doubles only cached restore batches and waits at the first cold batch", async () => {
+  state.patches.clear();
+  const registry = AtomRegistry.make();
+  using _registry = { [Symbol.dispose]: () => registry.dispose() };
+  const paths = Array.from({ length: 300 }, (_, index) => `file${index}.txt`);
+  const tracked = source(paths, "deep");
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <Probe source={tracked} />
+    </RegistryContext.Provider>,
+  );
+  const [scope] = JSON.parse([...state.patches.keys()][0]!) as [string, string];
+  const loaded = AsyncResult.success(source([], "cached"));
+  await act(() => {
+    for (const path of paths.slice(0, 260)) {
+      const key = JSON.stringify([scope, path]);
+      const atom =
+        state.patches.get(key) ??
+        Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewSource, Error>>(AsyncResult.initial());
+      state.patches.set(key, atom);
+      registry.mount(atom);
+      registry.set(atom, loaded);
+    }
+  });
+  const restore = screen.getByRole("button", { name: "Restore" });
+  const next = screen.getByRole("button", { name: "Load next" });
+  const pending = (count: number) =>
+    expect.element(screen.getByText(`Pending files: ${count}`, { exact: true })).toBeVisible();
+  await pending(296);
+  await userEvent.click(restore);
+  await pending(292);
+  await userEvent.click(next);
+  await pending(288);
+  for (const count of [24, 48, 96, 192, 260]) {
+    await userEvent.click(restore);
+    await pending(paths.length - count);
+  }
+  // The last restore crossed the cache boundary. Neither caller may queue another batch.
+  await userEvent.click(restore);
+  await userEvent.click(next);
+  await pending(40);
+  const nodes = registry.getNodes();
+  expect([...state.patches.values()].filter((atom) => nodes.has(atom))).toHaveLength(264);
 });

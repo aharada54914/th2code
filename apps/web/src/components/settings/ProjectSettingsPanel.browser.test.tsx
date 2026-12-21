@@ -362,6 +362,25 @@ describe("project settings permissions", () => {
     expect(state.update).not.toHaveBeenCalled();
   });
 
+  it("cancels a name edit on Escape without saving on blur or dismissing settings", async () => {
+    setup();
+    await using screen = await mountPanel();
+    const input = nameInput(screen);
+    const original = input.value;
+    await userEvent.fill(input, "Discard me");
+    const onKeyDown = vi.fn();
+    document.addEventListener("keydown", onKeyDown);
+    try {
+      await userEvent.keyboard("{Escape}");
+    } finally {
+      document.removeEventListener("keydown", onKeyDown);
+    }
+    input.blur();
+    expect(input.value).toBe(original);
+    expect(onKeyDown).not.toHaveBeenCalled();
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
   it("renames every member when all have project access without settings access", async () => {
     setup();
     await using screen = await mountPanel();

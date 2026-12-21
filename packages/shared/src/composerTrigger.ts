@@ -120,13 +120,17 @@ export function detectComposerPullRequestTrigger(token: string, cursor: number) 
 }
 
 // Skill chips also start right after full-width punctuation, as in `请用，$review`.
-const SKILL_TRIGGER_PATTERN = new RegExp(
-  String.raw`(?:^|(?<=${SCRIPT_PUNCTUATION.source}))\p{Sc}((?:(?!${SCRIPT_PUNCTUATION.source})\S)*)$`,
-  "u",
-);
+function skillTriggerPattern(prefix: RegExp) {
+  return new RegExp(
+    String.raw`(?:^|(?<=${SCRIPT_PUNCTUATION.source}))${prefix.source}((?:(?!${SCRIPT_PUNCTUATION.source})\S)*)$`,
+    "u",
+  );
+}
+
+const SKILL_TRIGGER_PATTERN = skillTriggerPattern(/\p{Sc}/u);
 
 // `:skill-name` expands a local skill into prompt text; `:` alone or before a letter, digit, `_` or `-`.
-const COLON_SKILL_TRIGGER_PATTERN = /^:(?=[\p{L}\p{N}_-]|$)(\S*)$/u;
+const COLON_SKILL_TRIGGER_PATTERN = skillTriggerPattern(/:(?=[\p{L}\p{N}_-]|$)/u);
 
 /** The skill trigger in a word, `null` for a money amount, or `undefined` when the word has none. */
 export function detectComposerSkillTrigger(token: string, tokenStart: number, cursor: number) {

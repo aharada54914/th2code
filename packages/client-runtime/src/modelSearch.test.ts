@@ -137,6 +137,15 @@ describe("rankModelPickerSearch", () => {
     expect(search("opus 5.")).toEqual(["Claude Opus 5.5"]);
   });
 
+  it("scores a normalized exact slug like an exact name ahead of partial favorites", () => {
+    const provider = { driverKind: "openai", providerDisplayName: "OpenAI" };
+    const exact = { ...provider, name: "Alpha", slug: "vendor/Café" };
+    const favorite = { ...provider, name: "vendor/Café Pro", isFavorite: true };
+    const query = "  VENDOR/CAFE\u0301  ";
+    expect(scoreModelPickerSearch(exact, query)).toBe(scoreModelPickerSearch(exact, "Alpha"));
+    expect(search(query, [favorite, exact])).toEqual(["Alpha", "vendor/Café Pro"]);
+  });
+
   it("still ranks an exact name above newer models that extend it", () => {
     expect(search("gpt-6 sol").slice(0, 2)).toEqual(["GPT-6 Sol", "GPT-6.1 Sol"]);
     expect(search("claude opus 5").slice(0, 2)).toEqual(["Claude Opus 5", "Claude Opus 5.5"]);

@@ -611,6 +611,14 @@ function ProjectDetail({
                 }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === "Escape" && projectNameEditedRef.current) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    projectNameEditedRef.current = false;
+                    event.currentTarget.value = group.displayName;
+                    event.currentTarget.blur();
+                    return;
+                  }
                   if (event.key === "Enter") event.currentTarget.blur();
                 }}
               />

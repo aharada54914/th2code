@@ -931,3 +931,53 @@ it("hides Latest turn in the diff scope menu until a turn completes", async () =
     .element(screen.getByRole("button", { name: "Diff scope: Latest turn" }))
     .toBeVisible();
 });
+
+it("hides file controls when filtering all files and keeps a selected test visible", async () => {
+  using context = setup("origin/orphan");
+  state.checkpoints = [
+    {
+      runId: "run",
+      checkpointTurnCount: 1,
+      checkpointRef: "ref",
+      status: "ready",
+      files: [],
+      assistantMessageId: null,
+      completedAt: "2026-01-01T00:00:00Z",
+    },
+  ];
+  state.checkpointDiff = {
+    diff: "diff --git a/only.test.ts b/only.test.ts\n--- a/only.test.ts\n+++ b/only.test.ts\n@@ -0,0 +1 @@\n+visible\n",
+  };
+  useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"));
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel
+          threadRef={context.threadRef}
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId={null}
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  const toggle = screen.getByRole("button", { name: "Hide test files" });
+  const collapse = screen.getByRole("button", { name: /^(Collapse|Expand) all files$/ });
+  const tree = screen.getByRole("button", { name: /^(Show|Hide) file tree$/ });
+  await expect.element(collapse).toBeVisible();
+  await expect.element(tree).toBeVisible();
+  await userEvent.click(toggle);
+  try {
+    await expect.element(screen.getByRole("button", { name: "Show test files" })).toBeVisible();
+    await expect.element(collapse).not.toBeInTheDocument();
+    await expect.element(tree).not.toBeInTheDocument();
+    await act(() => {
+      useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"), "only.test.ts");
+    });
+    await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect.element(collapse).toBeVisible();
+    await expect.element(tree).toBeVisible();
+  } finally {
+    await userEvent.click(toggle);
+  }
+});

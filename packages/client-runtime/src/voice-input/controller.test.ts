@@ -223,6 +223,57 @@ describe("environment voice input", () => {
 });
 
 describe("resolveTranscriptCommit", () => {
+  it("appends after a fully selected draft and places the caret after the transcript", () => {
+    const captured = draft({ selection: { start: 0, end: 11 } });
+    expect(resolveTranscriptCommit(captured, captured, "again", "en")).toEqual({
+      kind: "commit",
+      text: "hello world again",
+      selection: { start: 17, end: 17 },
+    });
+  });
+
+  it("keeps a moved caret when appending to a previously selected draft", () => {
+    const captured = draft({ selection: { start: 0, end: 11 } });
+    const current = draft({ selection: { start: 3, end: 3 } });
+    expect(resolveTranscriptCommit(captured, current, "again", "en")).toEqual({
+      kind: "commit",
+      text: "hello world again",
+      selection: current.selection,
+    });
+  });
+
+  it("preserves intervening edits and the new selection after capturing the whole draft", () => {
+    const captured = draft({ selection: { start: 0, end: 11 } });
+    const current = draft({ text: "hello there", selection: { start: 0, end: 11 } });
+    expect(resolveTranscriptCommit(captured, current, "again", "en")).toEqual({
+      kind: "commit",
+      text: "hello there again",
+      selection: current.selection,
+    });
+  });
+
+  it("replaces a partial selection even when it starts at zero", () => {
+    const captured = draft({ selection: { start: 0, end: 5 } });
+    expect(resolveTranscriptCommit(captured, captured, "hi", "en")).toEqual({
+      kind: "commit",
+      text: "hi world",
+      selection: { start: 2, end: 2 },
+    });
+  });
+
+  it.each([
+    { start: 0, end: 11 },
+    { start: 5, end: 5 },
+  ])("keeps the transcript outside a pending select-all paste from $start to $end", (selection) => {
+    const captured = draft({ selection });
+    const current = draft({ selection: { start: 0, end: 11 } });
+    expect(resolveTranscriptCommit(captured, current, "again", "en", "paste")).toEqual({
+      kind: "commit",
+      text: "hello world again",
+      selection: current.selection,
+    });
+  });
+
   it.each([
     ["Hello", "world", "Hello world"],
     ["আগে", "কোড দেখো", "আগে কোড দেখো"],

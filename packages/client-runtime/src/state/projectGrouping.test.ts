@@ -7,6 +7,8 @@ import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
+  isRepositoryRootProject,
+  isSubfolderOfRepositoryGroup,
   resolveGroupDefaultProject,
   resolveScratchProjectScopeKey,
   type ProjectGroupingSettings,
@@ -107,6 +109,22 @@ function settings(
     sidebarProjectGroupingOverrides: overrides,
   };
 }
+
+describe("repository paths", () => {
+  it("matches Git slash roots to Windows UNC checkouts only with a complete share", () => {
+    const project = (workspaceRoot: string, rootPath = "//server/share/Repo") =>
+      makeProject("checkout", workspaceRoot, {
+        repositoryIdentity: { ...repositoryIdentity, rootPath },
+      });
+    const root = "\\\\SERVER\\Share\\repo";
+    const key = repositoryIdentity.canonicalKey;
+    expect(isRepositoryRootProject(project(root))).toBe(true);
+    expect(isSubfolderOfRepositoryGroup(key, project(root + "\\App"))).toBe(true);
+    expect(isSubfolderOfRepositoryGroup(key, project(root, "//server/"))).toBe(false);
+    expect(isRepositoryRootProject(project("//server/share/repo"))).toBe(false);
+    expect(isSubfolderOfRepositoryGroup(key, project("//server/share/Repo/App"))).toBe(true);
+  });
+});
 
 describe("buildProjectGroups", () => {
   it.each(["repository"] as const)(

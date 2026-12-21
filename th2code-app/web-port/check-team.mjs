@@ -109,6 +109,13 @@ async function exercise(page) {
   assert.equal(initial.project, project);
   await page.reload();
   await projectDraft(page, project);
+  // Another checkout has the newer history. Home must still reuse the host's empty draft.
+  const homeLink = page.getByRole("link", { name: "TH2code home", exact: true });
+  const entry = () => page.evaluate(() => [location.hash, history.length, history.state]);
+  const beforeHome = await entry();
+  await homeLink.click();
+  await homeLink.click();
+  assert.deepEqual(await entry(), beforeHome);
   const draft = page.getByTestId("composer-editor");
   await draft.click();
   const blocked = await draft.evaluate((element) => {

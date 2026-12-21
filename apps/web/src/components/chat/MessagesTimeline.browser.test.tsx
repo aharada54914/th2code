@@ -1171,6 +1171,32 @@ describe("MessagesTimeline messages", () => {
     expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
   });
 
+  it("updates speech ranges on an existing assistant reply when Read Aloud changes", async () => {
+    using _restore = {
+      [Symbol.dispose]: () => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS),
+    };
+    const props = baseProps();
+    const reply = message("- Already visible", { role: "assistant" });
+    const timeline = (provider: "off" | "system") => {
+      __setClientSettingsForTests({
+        ...DEFAULT_CLIENT_SETTINGS,
+        readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider },
+      });
+      return <MessagesTimeline {...props} timelineEntries={[reply]} />;
+    };
+    await using screen = await renderElement(timeline("off"));
+    const speechRange = () => {
+      const item = screen.getByText("Already visible").element().closest("li");
+      expect(item?.isConnected).toBe(true);
+      return [item?.getAttribute("data-speech-start"), item?.getAttribute("data-speech-end")];
+    };
+    expect(speechRange()).toEqual([null, null]);
+    await screen.rerender(timeline("system"));
+    expect(speechRange()).toEqual(["0", "17"]);
+    await screen.rerender(timeline("off"));
+    expect(speechRange()).toEqual([null, null]);
+  });
+
   it("renders sanitized raw HTML in assistant messages", async () => {
     await using screen = await renderTimeline([
       message(

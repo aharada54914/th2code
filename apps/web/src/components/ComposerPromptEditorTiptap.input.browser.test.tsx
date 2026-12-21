@@ -294,6 +294,32 @@ it.each([["e", false, false]])(
   },
 );
 
+it("keeps Escape with the IME when the keydown loses its composition flags", async () => {
+  const onCommandKeyDown = vi.fn(() => true);
+  await using screen = await mountEditor("", true, [], undefined, onCommandKeyDown);
+  const { view } = screen.editor;
+  const onKeyDown = vi.fn();
+  window.addEventListener("keydown", onKeyDown);
+  using _listener = { [Symbol.dispose]: () => window.removeEventListener("keydown", onKeyDown) };
+  await act(async () => {
+    view.focus();
+    view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
+    expect(view.composing).toBe(true);
+    const escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      keyCode: 27,
+      isComposing: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.dom.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(false);
+    view.dom.dispatchEvent(new CompositionEvent("compositionend"));
+  });
+  expect(onCommandKeyDown).not.toHaveBeenCalled();
+  expect(onKeyDown).not.toHaveBeenCalled();
+});
+
 it("leaves an Escape the composer does not handle unclaimed for app commands", async () => {
   const reached: boolean[] = [];
   const onKeyDown = (event: KeyboardEvent) => {

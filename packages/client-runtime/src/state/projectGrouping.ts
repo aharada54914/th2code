@@ -55,7 +55,12 @@ function deriveRepositoryRelativeProjectPath(
   }
 
   const normalizedProjectPath = normalizeProjectPathForComparison(project.workspaceRoot);
-  const normalizedRootPath = normalizeProjectPathForComparison(rootPath);
+  // Git can spell a UNC root with forward slashes. POSIX also permits a leading //.
+  const gitUncRoot =
+    normalizedProjectPath.startsWith("\\\\") && /^\/\/[^\\/]+\/[^\\/]+/.test(rootPath);
+  const normalizedRootPath = normalizeProjectPathForComparison(
+    gitUncRoot ? rootPath.replaceAll("/", "\\") : rootPath,
+  );
   if (normalizedProjectPath.length === 0 || normalizedRootPath.length === 0) {
     return null;
   }

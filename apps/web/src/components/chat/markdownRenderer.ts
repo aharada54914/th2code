@@ -70,9 +70,10 @@ export function createMarkdownRenderer({
     }
   };
 
-  const parse = (text: string, offset = 0): Rendered => {
+  // null skips speech tagging and keeps that tree separate from a reply starting at zero.
+  const parse = (text: string, offset: number | null = 0): Rendered => {
     // Read Aloud addresses the entire reply, even when this tree covers just one block.
-    const key = keyPrefix + offset + "\u0000" + text;
+    const key = keyPrefix + (offset ?? "off") + "\u0000" + text;
     const cached = rendered.get(key);
     if (cached !== undefined) {
       // Refresh its place in the eviction order.
@@ -81,7 +82,7 @@ export function createMarkdownRenderer({
       return cached;
     }
     const tree = wordsHast(text, markdown);
-    addSpeechOffsets(tree, offset);
+    if (offset !== null) addSpeechOffsets(tree, offset);
     prepare(tree);
     return { key, tree };
   };

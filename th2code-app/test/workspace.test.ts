@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   mkdtempSync,
   mkdirSync,
@@ -12,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { localProtocol } from "../host/localProtocol.ts";
 import { Development, previewURL, localPreview } from "../host/workspace.ts";
 import { launchSpec } from "../host/workJobs.ts";
 import type { Step } from "../work.ts";
@@ -145,6 +148,88 @@ test(
     }
   },
 );
+test("ACP checks the selected model before prompting", async () => {
+  const code = `
+    const { options, reply } = JSON.parse(process.argv[1]);
+    require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+      const { method, id, params } = JSON.parse(line);
+      console.error(method, params.configId ?? "-", params.value ?? params.modelId ?? "-");
+      const result = method === "session/new" ? { sessionId: "1", configOptions: options }
+        : method === "session/prompt" ? { stopReason: "end_turn" }
+        : method.startsWith("session/set_") && params.configId !== "autopilot" ? reply : {};
+      console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    });
+  `;
+  async function check(configId: string, reply: object, mismatch = false, model = "wanted") {
+    const options: object[] = [{ id: "autopilot" }];
+    if (configId)
+      options.push({
+        id: configId,
+        category: configId === "model" ? undefined : "model",
+        currentValue: "initial",
+      });
+    const child = spawn(process.execPath, ["-e", code, JSON.stringify({ options, reply })]);
+    const closed = once(child, "close");
+    let calls = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (calls += chunk));
+    const run = localProtocol(
+      child,
+      { kind: "acp", command: process.execPath, model, input: "private" },
+      process.cwd(),
+      () => {},
+      async () => false,
+      new AbortController().signal,
+    );
+    if (mismatch)
+      await assert.rejects(run, { message: "ACP モデル不一致 (指定: wanted, 実際: other)" });
+    else await run;
+    assert.equal((await closed)[0], 0, calls);
+    const expected = [
+      "initialize - -",
+      "session/new - -",
+      "session/set_config_option autopilot off",
+    ];
+    const requested = model.trim();
+    if (requested)
+      expected.push(
+        configId
+          ? `session/set_config_option ${configId} ${requested}`
+          : `session/set_model - ${requested}`,
+      );
+    if (!mismatch) expected.push("session/prompt - -");
+    assert.deepEqual(calls.trim().split(/\r?\n/), expected);
+  }
+  await check(
+    "engine",
+    {
+      configOptions: [{ id: "engine", currentValue: "other", name: "private" }],
+    },
+    true,
+  );
+  await check("model", { configOptions: [{ id: "model", currentValue: "other" }] }, true);
+  await check("model", { configOptions: [{ id: "model", currentValue: "wanted" }] });
+  await check("model", { configOptions: [{ id: "model", currentValue: "" }] });
+  await check("engine", {});
+  const configOptions = [{ id: "model", category: "model", currentValue: "unrelated" }];
+  await check("engine", { configOptions });
+  await check("engine", { configOptions, models: { currentModelId: "other" } }, true);
+  await check(
+    "engine",
+    { configOptions, models: { currentModelId: "wanted" }, currentModelId: "other" },
+    true,
+  );
+  await check("engine", { currentModelId: "wanted" }, false, " wanted ");
+  await check("", { currentModelId: "other" }, true, " wanted ");
+  await check("model", {}, false, " \t ");
+  await check("model", { currentModelId: "other" }, false, " auto ");
+  await check("", { models: { currentModelId: "other" } }, true);
+  await check("", { currentModelId: "other" }, true);
+  await check("", { currentModelId: "wanted" });
+  await check("", {});
+  await check("model", {}, false, "");
+  await check("model", { currentModelId: "other" }, false, "auto");
+});
+
 test("development CLI enables native actions without bypassing sandbox or permissions", () => {
   const codex = launchSpec({ command: "codex", kind: "agent", input: "private" }, ["photo.png"]);
   assert.equal(codex.stdin, "private");

@@ -38,11 +38,11 @@ export function draftSource(path, source) {
       source.replace(mutation, "")
     );
   }
-  if (path.endsWith("/apps/web/src/routes/_chat.index.tsx")) {
+  if (path.endsWith("/apps/web/src/hooks/useHomeProject.ts")) {
     // The host accepts sends only for its selected project, even with newer history elsewhere.
-    const fallback = "(availableProject ?? recentProjects[0] ?? null)";
-    const anchor = "const mostRecentProject =";
-    if (source.split(fallback).length !== 2 || source.split(anchor).length !== 2) {
+    const fallback = "availableProject ?? recentProjects[0] ?? null";
+    const anchor = "function getHomeProject() {";
+    if (source.split(`return ${fallback};`).length !== 2 || source.split(anchor).length !== 2) {
       throw new Error(`Unexpected draft landing in ${path}`);
     }
     return (
@@ -51,12 +51,15 @@ export function draftSource(path, source) {
         .replace(
           anchor,
           `const configs = useServerConfigs();
-  const selectedProject = recentProjects.find(
-    project => project.workspaceRoot === configs.get(project.environmentId)?.cwd,
-  );
   ${anchor}`,
         )
-        .replace(fallback, `(selectedProject ?? ${fallback})`)
+        .replace(
+          `return ${fallback};`,
+          `const selectedProject = recentProjects.find(
+      project => project.workspaceRoot === configs.get(project.environmentId)?.cwd,
+    );
+    return selectedProject ?? ${fallback};`,
+        )
     );
   }
   if (!path.endsWith("/apps/web/src/components/ChatView.tsx")) return source;

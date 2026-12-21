@@ -3,6 +3,7 @@ import { toHtml } from "hast-util-to-html";
 import { describe, expect, it } from "vite-plus/test";
 import {
   escapeAsterisksOutsideMath,
+  markdownMathRanges,
   markdownReferenceDefinitions,
   wordsHast,
   type WordsHastOptions,
@@ -115,6 +116,16 @@ const CASES: ReadonlyArray<readonly [markdown: string, html: string]> = [
 ];
 
 describe("wordsHast", () => {
+  it("treats percent escapes literally only in bare drive paths", () => {
+    const path = "C:\\work\\a%20b.ts";
+    const html = wordsHtml(
+      `Open ${path} or [space](C:/work/a%20b.ts) or [percent](file:///C:/work/a%2520b.ts)`,
+    );
+    expect(html).toContain(`href="file:///C:/work/a%2520b.ts" data-bare-drive-path="">${path}</a>`);
+    expect(html).toContain('href="file:///C:/work/a%20b.ts">space</a>');
+    expect(html).toContain('href="file:///C:/work/a%2520b.ts">percent</a>');
+  });
+
   it("keeps a change request's backslash-escaped brackets as text, as its forge does", () => {
     const changeRequest = { repositoryUrl: "https://github.com/o/r", autolinks: null };
     const html = wordsHtml("- [T-1](https://x.dev/T-1) - \\[Endpoint MFE\\] text, \\(foo bar\\)", {
@@ -464,6 +475,50 @@ describe("wordsHast", () => {
       expect(userHtml).toBe(expected);
       expect(userHtml).toBe(wordsHtml(source, { extensions: { userMessage: true } }));
     }
+  });
+
+  it("keeps dollar math positions and code in a block without TeX closers", () => {
+    const prefix = "🧮 \\(1 \\(2 `\\(3 $y$` ";
+    const source = `${prefix}$x$`;
+    expect(markdownMathRanges(source)).toEqual([{ start: prefix.length, end: source.length }]);
+    const html = wordsHtml(source, { math: true });
+    expect(html).toContain("🧮 (1 (2 ");
+    expect(html).toContain(">\\(3 $y$</code>");
+    expect(html.match(/<svg /g)).toHaveLength(1);
+    expect(html).toContain(`data-math-start="${prefix.length}"`);
+    expect(html).toContain(`data-math-end="${source.length}"`);
+  });
+
+  it("preserves all text and code in a long block of unclosed TeX openers", () => {
+    const text = Array.from({ length: 8000 }, (_, i) => `\\(${i}`).join(" ");
+    const code = "\\(x \\[y";
+    const source = text + " `" + code + "`";
+    const html = wordsHtml(source, { math: true });
+    expect(html).toBe(wordsHtml(source));
+    expect(html).toContain(text.replaceAll("\\(", "("));
+    expect(html).toContain(`>${code}</code>`);
+    expect(markdownMathRanges(source)).toEqual([]);
+  });
+
+  it("keeps math and its UTF-16 ranges after repeated unmatched TeX openers", () => {
+    const first = Array.from({ length: 8000 }, (_, i) => `\\(${i}`).join(" ");
+    const prefix = `${first}\n\n式 🧮 `;
+    const inline = "\\(x\\)";
+    const display = "\\[y\\]";
+    const source = `${prefix}${inline}\n\n${display}`;
+    expect(markdownMathRanges(source)).toEqual([
+      { start: prefix.length, end: prefix.length + inline.length },
+      { start: source.length - display.length, end: source.length },
+    ]);
+    const html = wordsHtml(source, { math: true });
+    expect(html).toContain(first.replaceAll("\\(", "("));
+    expect(html.match(/<svg /g)).toHaveLength(2);
+  });
+
+  it("preserves repeated TeX openers in code and escaped backslashes", () => {
+    const code = "\\(1 \\(2";
+    const source = ["\\\\(1 \\\\(2", "`" + code + "`", `~~~\n${code}\n\n${code}\n~~~`].join("\n\n");
+    expect(wordsHtml(source, { math: true })).toBe(wordsHtml(source));
   });
 
   it("keeps prose direction separate from inline math", () => {

@@ -4,6 +4,15 @@ import type { Step } from "../work.ts";
 
 export type Confirm = (title: string, detail: string) => Promise<boolean>;
 
+function modelOption(options: unknown, configId?: string) {
+  if (!Array.isArray(options)) return;
+  if (configId) return options.find((o) => o?.id === configId);
+  return (
+    options.find((o) => o?.category === "model" && typeof o.id === "string" && o.id.trim()) ||
+    options.find((o) => o?.id === "model")
+  );
+}
+
 // Both local ACP agents and MCP stdio servers use one JSON-RPC envelope per line.
 export async function localProtocol(
   child: ChildProcessWithoutNullStreams,
@@ -83,17 +92,26 @@ export async function localProtocol(
       }));
       const { sessionId, configOptions } = await call("session/new", { cwd, mcpServers });
       if (!sessionId) throw Error("ACP session ID missing");
-      const option = (name: string) =>
-        Array.isArray(configOptions) && configOptions.some((o) => o.id === name);
-      if (option("autopilot"))
+      if (Array.isArray(configOptions) && configOptions.some((o) => o?.id === "autopilot"))
         await call("session/set_config_option", { sessionId, configId: "autopilot", value: "off" });
-      if (step.model && option("model"))
-        await call("session/set_config_option", {
-          sessionId,
-          configId: "model",
-          value: step.model,
-        });
-      else if (step.model) await call("session/set_model", { sessionId, modelId: step.model });
+      const requested = step.model?.trim();
+      if (requested) {
+        const configId = modelOption(configOptions)?.id;
+        const reply = configId
+          ? await call("session/set_config_option", { sessionId, configId, value: requested })
+          : await call("session/set_model", { sessionId, modelId: requested });
+        const reported = [
+          modelOption(reply?.configOptions, configId)?.currentValue,
+          reply?.models?.currentModelId,
+          reply?.currentModelId,
+        ];
+        for (const value of reported) {
+          const actual = typeof value === "string" ? value.trim() : "";
+          if (!actual || requested === "auto" || actual === requested) continue;
+          const label = (id: string) => id.slice(0, 80).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ");
+          throw Error(`ACP モデル不一致 (指定: ${label(requested)}, 実際: ${label(actual)})`);
+        }
+      }
       const prompt: object[] = [{ type: "text", text: step.input }];
       for (const image of step.images ?? [])
         prompt.push({

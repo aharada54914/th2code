@@ -117,6 +117,30 @@ describe("detectComposerTrigger", () => {
     expect(detectComposerTrigger("价格，$5", "价格，$5".length)).toBeNull();
   });
 
+  it.each(["", "review", "確認"])(
+    "limits the colon skill range to :%s after Japanese punctuation",
+    (query) => {
+      const prefix = "次は :first。続けて、";
+      const text = `${prefix}:${query}`;
+      expect(detectComposerTrigger(text, text.length)).toEqual({
+        kind: "skill",
+        query,
+        rangeStart: prefix.length,
+        rangeEnd: text.length,
+      });
+    },
+  );
+
+  it.each([
+    ":確認。",
+    "次は、:review！",
+    "価格、$5",
+    "参照、https://example.com:8080",
+    "次は、://",
+  ])("does not trigger a skill for %j", (text) =>
+    expect(detectComposerTrigger(text, text.length)).toBeNull(),
+  );
+
   it("detects a path right after full-width punctuation", () => {
     const text = "请看，@src";
     expect(detectComposerTrigger(text, text.length)).toEqual({

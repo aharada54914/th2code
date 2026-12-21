@@ -55,22 +55,39 @@ export function useReviewFilePatches({
   const automaticPaths = files.slice(0, INITIAL_FILE_COUNT).map((file) => file.path);
   const [requested, setRequested] = useState(() => ({ scope, paths: automaticPaths }));
   const previousPaths = requested.scope === scope ? requested.paths : [];
-  const paths = [...new Set([...previousPaths, ...automaticPaths])];
-  if (requested.scope !== scope || paths.length !== previousPaths.length) {
-    setRequested({ scope, paths });
+  const requestedPaths = new Set([...previousPaths, ...automaticPaths]);
+  if (requested.scope !== scope || requestedPaths.size !== previousPaths.length) {
+    setRequested({ scope, paths: [...requestedPaths] });
   }
-  const queries = enabled
-    ? reviewFileQueries({
-        environmentId,
-        cwd,
-        source,
-        baseRef,
-        ignoreWhitespace,
-        previewInput,
-        scope,
-        requested,
-      })
-    : [];
+  const queryAt = (index: number) => {
+    const file = files[index];
+    if (!enabled || !environmentId || !cwd || !source || !file) return null;
+    const target: ReviewPatchTarget = {
+      environmentId,
+      input: {
+        cacheKey: scope,
+        ...(previewInput ? { preview: previewInput } : {}),
+        request: {
+          cwd,
+          ...(baseRef ? { baseRef } : {}),
+          ...(source.kind === "commit" ? { commitSha: source.id } : {}),
+          ...(source.mergeBase ? { mergeBase: source.mergeBase } : {}),
+          ignoreWhitespace,
+          file: {
+            path: file.path,
+            previousPath: file.previousPath,
+            ...(file.changeType ? { changeType: file.changeType } : {}),
+            sourceKind: source.kind,
+          },
+        },
+      },
+    };
+    return { index, target, query: reviewEnvironment.diffFilePatch(target) };
+  };
+  const queries = files.flatMap((file, index) => {
+    const query = requestedPaths.has(file.path) ? queryAt(index) : null;
+    return query ? [query] : [];
+  });
   const queriedPatchesAtom = reviewPatchesAtom(
     JSON.stringify([theme, queries.map(({ index, target }) => [index, target])]),
   );
@@ -111,17 +128,40 @@ export function useReviewFilePatches({
   const requestFiles = (indices: number[]) =>
     setRequested((current) => {
       const previous = current.scope === scope ? current.paths : [];
+      const known = new Set(previous);
       const added = indices.flatMap((index) => {
         const path = files[index]?.path;
-        return path !== undefined && !previous.includes(path) ? [path] : [];
+        return path !== undefined && !known.has(path) ? [path] : [];
       });
       return added.length === 0 ? current : { scope, paths: [...previous, ...added] };
     });
   // The first unsettled file already requested means a batch is in flight; wait for it.
-  const loadNextFiles = useStableCallback(() => {
-    if (queries.some(({ index }) => index === settledFileCount)) return;
-    requestFiles(Array.from({ length: 4 }, (_, index) => settledFileCount + index));
-  });
+  const loadBatch = (restoring: boolean) => {
+    if (!enabled || !source || queries.some(({ index }) => index === settledFileCount)) return;
+    let end = settledFileCount;
+    if (restoring) {
+      // Double the settled prefix on synchronous restores. Reading an absent atom would
+      // start a request, so check membership before inspecting its result.
+      const nodes = registry.getNodes();
+      const limit = Math.min(files.length, settledFileCount * 2);
+      while (end < limit) {
+        const entry = queryAt(end);
+        if (!entry || !nodes.has(entry.query) || registry.get(entry.query)._tag === "Initial")
+          break;
+        end++;
+      }
+      if (end < limit && !requestedPaths.has(files[end]!.path)) {
+        end = Math.min(limit, end + INITIAL_FILE_COUNT);
+      }
+    } else {
+      end = Math.min(files.length, end + INITIAL_FILE_COUNT);
+    }
+    requestFiles(
+      Array.from({ length: end - settledFileCount }, (_, index) => settledFileCount + index),
+    );
+  };
+  const loadNextFiles = useStableCallback(() => loadBatch(false));
+  const restoreNextFiles = useStableCallback(() => loadBatch(true));
   const requestFile = useStableCallback((path: string) => {
     requestFiles([files.findIndex((file) => file.path === path)]);
   });
@@ -183,62 +223,8 @@ export function useReviewFilePatches({
     renderableFiles,
     remainingFileCount: source ? files.length - settledFileCount : 0,
     loadNextFiles,
+    restoreNextFiles,
   };
-}
-
-function reviewFileQueries({
-  environmentId,
-  cwd,
-  source,
-  baseRef,
-  ignoreWhitespace,
-  previewInput,
-  scope,
-  requested,
-}: {
-  environmentId: EnvironmentId | undefined;
-  cwd: string | undefined;
-  source: ReviewDiffPreviewSource | null;
-  baseRef: string | null;
-  ignoreWhitespace: boolean;
-  previewInput: ReviewDiffPreviewInput | undefined;
-  scope: string;
-  requested: { scope: string; paths: string[] };
-}) {
-  const files = sortedReviewFiles(source);
-  const paths = new Set([
-    ...files.slice(0, INITIAL_FILE_COUNT).map((file) => file.path),
-    ...(requested.scope === scope ? requested.paths : []),
-  ]);
-  const queries =
-    !environmentId || !cwd || !source
-      ? []
-      : files
-          .flatMap((file, index) => (paths.has(file.path) ? [{ file, index }] : []))
-          .map(({ file, index }) => {
-            const target: ReviewPatchTarget = {
-              environmentId,
-              input: {
-                cacheKey: scope,
-                ...(previewInput ? { preview: previewInput } : {}),
-                request: {
-                  cwd,
-                  ...(baseRef ? { baseRef } : {}),
-                  ...(source.kind === "commit" ? { commitSha: source.id } : {}),
-                  ...(source.mergeBase ? { mergeBase: source.mergeBase } : {}),
-                  ignoreWhitespace,
-                  file: {
-                    path: file.path,
-                    previousPath: file.previousPath,
-                    ...(file.changeType ? { changeType: file.changeType } : {}),
-                    sourceKind: source.kind,
-                  },
-                },
-              },
-            };
-            return { index, target, query: reviewEnvironment.diffFilePatch(target) };
-          });
-  return queries;
 }
 
 function sortedReviewFiles(source: ReviewDiffPreviewSource | null) {

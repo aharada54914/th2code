@@ -1707,8 +1707,13 @@ function ComposerPromptEditorTiptapInner(
               code: event.code,
               shiftKey: event.key === "Enter" && event.shiftKey,
             };
-            // ProseMirror claims every Escape, which hid it from app commands such as stopping a turn.
-            if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
+            if (event.key === "Escape") {
+              // Browsers can clear both key flags before composition ends. Let the IME cancel.
+              if (view.composing || event.isComposing || event.keyCode === 229) {
+                event.stopPropagation();
+                return true;
+              }
+              // ProseMirror claims every Escape, which hid it from app commands such as stopping a turn.
               if (view.someProp("handleKeyDown", (handler) => handler(view, event))) {
                 event.preventDefault();
               }

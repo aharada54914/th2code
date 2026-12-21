@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { COMPOSER_MENTION_DRAG_TYPE } from "~/components/chat/composerMentionDrag";
+import { isMacPlatform } from "~/lib/utils";
 import { render } from "../../../test/render";
 import FileBrowserPanel from "./FileBrowserPanel";
 
@@ -102,6 +103,41 @@ describe("FileBrowserPanel", () => {
     // The selection stays put, so reopening the selected file must not depend on a selection change.
     row.click();
     await vi.waitFor(() => expect(onOpenFile).toHaveBeenCalledTimes(2));
+  });
+
+  it("focuses search with the platform find shortcut on a Japanese kana layout", async () => {
+    await using _screen = await render(
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo-find"
+        projectName="repo"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={() => {}}
+        workspaceMutationId={null}
+      />,
+    );
+    const search = page.getByRole("searchbox", { name: "Search repo files" });
+    const mod = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+    const press = (options: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "は",
+        code: "KeyF",
+        ...options,
+      });
+      search.element().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(press({})).toBe(false);
+    expect(press({ ...mod, altKey: true })).toBe(false);
+    expect(press({ ...mod, shiftKey: true })).toBe(false);
+    expect(press({ ...mod, key: "き", code: "KeyG" })).toBe(false);
+    expect(press({ ...mod, key: "e" })).toBe(false);
+    expect(press(mod)).toBe(true);
+    await expect.element(search).toHaveFocus();
   });
 
   it("search keeps typed spaces and casing while filtering", async () => {

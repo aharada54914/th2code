@@ -452,6 +452,16 @@ function hasRawHeading(source: string, options: RenderOptions): boolean {
  * HTML escaped, and a range claimed more often than that is trusted for none of its claimants.
  */
 function parse(markdown: string, options: RenderOptions): Root {
+  // Words t3.4 also uses texDelimiters when parsing multiline $$ blocks.
+  if (
+    options.texDelimiters &&
+    !markdown.includes("$") &&
+    !markdown.includes("\\)") &&
+    !markdown.includes("\\]") &&
+    /(?<!\\)(?:\\\\)*\\(?:\(|\[)/.test(markdown)
+  ) {
+    options = { ...options, texDelimiters: false };
+  }
   const original = parseSource(markdown, options);
   if (!options.math) return original;
   const escaped = escapeFileLinkDollars(markdown, (links) => mathRanges(original, links));
@@ -856,11 +866,11 @@ function linkText(value: string, walk: Walk): ElementContent[] | null {
   let offset = 0;
   for (const { index, path } of absoluteFilePathMatches(value)) {
     if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
-    // A drive path links as a Markdown link to it does; ChatMarkdown keeps it text on a host
-    // that cannot open drive paths.
+    // A bare path is a filename, so even a percent followed by hex digits is literal.
+    // Explicit Markdown destinations already use URL escaping.
     parts.push(
       isWindowsDrivePath(path)
-        ? link(driveFileUrl(path), path, { dataBareDrivePath: "" })
+        ? link(driveFileUrl(path.replaceAll("%", "%25")), path, { dataBareDrivePath: "" })
         : link(path, path),
     );
     offset = index + path.length;

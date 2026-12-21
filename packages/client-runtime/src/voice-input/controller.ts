@@ -213,7 +213,10 @@ export function resolveTranscriptCommit(
         mapPosition(captured.text, text, captured.selection.end, false),
         mapPosition(captured.text, text, captured.selection.end, true),
       );
-  const start = unchanged ? captured.selection.start : end;
+  // Copy can leave the entire draft selected. Dictate at its end in that case.
+  const appendToSelection =
+    unchanged && text.length > 0 && captured.selection.start === 0 && end === text.length;
+  const start = unchanged && !appendToSelection ? captured.selection.start : end;
   const pasteSpansStart = edit === "paste" && selection.start < start && selection.end > start;
   const isEmptySelection = start === end;
   const language = locale.split(/[-_]/)[0]!.toLowerCase();
@@ -272,6 +275,9 @@ export function resolveTranscriptCommit(
     };
   }
   const result = replaceTextRange(text, start, end, insertion);
+  // A pending native paste still needs the original selection as its target.
+  const collapseSelection =
+    appendToSelection && edit !== "paste" && selection.start === 0 && selection.end === end;
   // A selection's end is exclusive. Never expand it across the transcript, or the next paste
   // can erase the spoken words. A range split by the insertion becomes a caret after it.
   const after = (position: number) => result.cursor + Math.max(0, position - end);
@@ -281,7 +287,7 @@ export function resolveTranscriptCommit(
     selection:
       selection.start >= start
         ? { start: after(selection.start), end: after(selection.end) }
-        : selection.end <= start
+        : selection.end <= start && !collapseSelection
           ? selection
           : { start: result.cursor, end: result.cursor },
   };

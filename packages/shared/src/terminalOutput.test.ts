@@ -76,6 +76,10 @@ describe("appendTerminalOutput", () => {
     expect(marks.length).toBeLessThanOrEqual(65_536);
   });
 
+  it("replays REP after a tab and a lone combining mark as a space", () => {
+    expect(terminalOutputReplayLineEdits("\t\u0301\u009bb")).toBe("        \u0301 ");
+  });
+
   it("erases only the requested columns without moving the cursor", () => {
     expect(feed(["22 errors | done\rOK\u001b[7", "X!"]).text).toBe("OK!       | done");
   });

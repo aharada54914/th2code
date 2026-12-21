@@ -2,10 +2,28 @@ import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } fr
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
-import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  composerDraftHasUserContent,
+  composerTargetKey,
+  type DraftId,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import { useHomeProject } from "../../hooks/useHomeProject";
+import { readThreadShell } from "../../state/entities";
+import { resolveThreadRouteTarget } from "../../threadRoutes";
+import { useSidebarPendingFileDropStore } from "../../sidebarPendingFileDropStore";
+import { pendingDraftWork } from "../chat/pendingDraftWork";
+import { countPreparingComposerImages } from "../chat/preparingComposerImages";
+import { getClientSettings, useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
@@ -171,8 +189,49 @@ function HistoryNavigationButton({
   );
 }
 
+function isEmptyHomeDraft(project: EnvironmentProject, draftId: DraftId) {
+  const store = useComposerDraftStore.getState();
+  const key = deriveLogicalProjectKeyFromSettings(
+    project,
+    selectProjectGroupingSettings(getClientSettings()),
+  );
+  // A logical project can span several checkouts or machines.
+  const draft = store.getDraftSessionByLogicalProjectKey(key);
+  if (
+    !draft ||
+    draft.draftId !== draftId ||
+    draft.group ||
+    draft.promotedTo ||
+    draft.projectId !== project.id ||
+    draft.environmentId !== project.environmentId
+  )
+    return false;
+
+  const ref = scopeThreadRef(draft.environmentId, draft.threadId);
+  if (readThreadShell(ref) !== null || store.promotedDraftRedirects[draftId]) return false;
+  if (useSidebarPendingFileDropStore.getState().pending.some((drop) => drop.target === draftId)) {
+    return false;
+  }
+  // A send can clear the composer before the reserved thread appears.
+  return [draftId, ref].every((target) => {
+    const targetKey = composerTargetKey(target);
+    const content = store.getComposerDraft(target);
+    return (
+      !composerDraftHasUserContent(content) &&
+      !content?.prompt.length &&
+      !content?.nonPersistedImageIds.length &&
+      !store.sendingDraftsByThreadKey[targetKey] &&
+      !store.backgroundSubmissionThreadKeys[targetKey] &&
+      !pendingDraftWork.has(targetKey) &&
+      countPreparingComposerImages(targetKey) === 0
+    );
+  });
+}
+
 function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
+  const router = useRouter();
+  const { waitingForPrimary, getHomeProject } = useHomeProject();
   return (
     <Link
       aria-label={gt`T3 Code home`}
@@ -181,6 +240,31 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
         onBackdrop ? "text-white" : "text-foreground",
       )}
       to="/"
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          waitingForPrimary
+        )
+          return;
+        const { location, matches, status } = router.state;
+        const match = matches.at(-1);
+        if (
+          status !== "idle" ||
+          location.searchStr ||
+          location.hash ||
+          match?.routeId !== "/_chat/draft/$draftId"
+        )
+          return;
+        const target = resolveThreadRouteTarget(match.params);
+        if (target?.kind !== "draft") return;
+        const project = getHomeProject();
+        if (project && isEmptyHomeDraft(project, target.draftId)) event.preventDefault();
+      }}
     >
       <SidebarBrandMark onBackdrop={onBackdrop} />
     </Link>

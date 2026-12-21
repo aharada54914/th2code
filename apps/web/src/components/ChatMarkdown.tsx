@@ -260,6 +260,7 @@ import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
 const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 
 interface ChatMarkdownProps {
+  speechOffsets?: boolean;
   renderInsights?: boolean;
   previewMarkdownFences?: boolean;
   /** Compact markdown transforms remove blocks before rendering inside a label. */
@@ -2370,7 +2371,7 @@ const MarkdownSource = memo(function MarkdownSource({
   cache,
 }: {
   text: string;
-  offset: number;
+  offset: number | null;
   markdown: WordsHastOptions;
   /** The text will not change again; streamed text would only fill the cache with prefixes. */
   cache: boolean;
@@ -2399,6 +2400,7 @@ function ChatMarkdown({
   parseRawHtml = true,
   extensions = NO_EXTENSIONS,
   renderInsights = false,
+  speechOffsets = true,
   ...props
 }: ChatMarkdownProps) {
   const { isStreaming, streamingId } = props;
@@ -2435,7 +2437,7 @@ function ChatMarkdown({
   });
   const blocks = streamingBlocks ?? [text];
   const sources = [];
-  let offset = 0;
+  let offset: number | null = speechOffsets ? 0 : null;
   for (const [index, source] of blocks.entries()) {
     sources.push(
       <MarkdownSource
@@ -2448,7 +2450,7 @@ function ChatMarkdown({
         cache={!props.isStreaming || index < blocks.length - 1}
       />,
     );
-    offset += source.length;
+    if (offset !== null) offset += source.length;
   }
 
   return (

@@ -1,4 +1,6 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
+import { useSyncExternalStoreWithSelector } from "use-sync-external-store/with-selector";
+import type { ReadAloudSettings } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { Volume2Icon } from "lucide-react";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -15,17 +17,32 @@ export function toastReadAloudError(id: string, title: string) {
     toastManager.add({ type: "error", title, description: result.error });
 }
 
-export function ReadAloudButton({ id, text }: { id: string; text: string }) {
+type ReadAloudButtonProps = { id: string; text: string };
+
+export function ReadAloudButton(props: ReadAloudButtonProps) {
   const settings = useClientSettings((value) => value.readAloud);
-  const state = useSyncExternalStore(
+  if (settings.provider === "off") return null;
+  return <EnabledReadAloudButton {...props} settings={settings} />;
+}
+
+function EnabledReadAloudButton({
+  id,
+  text,
+  settings,
+}: ReadAloudButtonProps & { settings: ReadAloudSettings }) {
+  const { action, error } = useSyncExternalStoreWithSelector(
     readAloudController.subscribe,
     readAloudController.getSnapshot,
+    undefined,
+    (state) => ({
+      action: readAloudButtonAction(state, id),
+      error: state.id === id ? state.error : undefined,
+    }),
+    (a, b) => a.action === b.action && a.error === b.error,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loading the environment's local model while replies are on screen hides its startup from the first click.
   useEffect(() => warmReadAloud(settings), [settings]);
   const gt = useGT();
-  if (settings.provider === "off") return null;
-  const action = readAloudButtonAction(state, id);
   const reading = action !== "read";
   const label =
     action === "stop" || action === "cancel"
@@ -54,11 +71,7 @@ export function ReadAloudButton({ id, text }: { id: string; text: string }) {
         }
       />
       <TooltipPopup>
-        {action === "cancel"
-          ? gt`Cancel speech generation`
-          : state.id === id && state.error
-            ? state.error
-            : label}
+        {action === "cancel" ? gt`Cancel speech generation` : error || label}
       </TooltipPopup>
     </Tooltip>
   );
