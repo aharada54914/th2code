@@ -10,7 +10,7 @@ TH2code は T3 Code のソースコードを利用した非公式フォークで
 
 ## 起動
 
-Git、Node.js 26.13.1、npm と、利用する公式 CLI を用意してください。macOS では Xcode Command Line Tools、Windows x64 では clang、lld-link、Microsoft Visual C++ v14 再頒布可能パッケージ（x64）が必要です。Electron の展開に使う `@electron-internal/extract-zip` の x64 バイナリが `VCRUNTIME140.dll` に依存しています。
+Git、Node.js 26.15.1、npm と、利用する公式 CLI を用意してください。macOS では Xcode Command Line Tools、Windows x64 では clang、lld-link、Microsoft Visual C++ v14 再頒布可能パッケージ（x64）が必要です。Electron の展開に使う `@electron-internal/extract-zip` の x64 バイナリが `VCRUNTIME140.dll` に依存しています。
 
 まず、リポジトリのルートで `apps/web` の依存関係をインストールします。
 
@@ -217,6 +217,7 @@ Labs → ローカル連携で、Freefall と localdive を必要な時だけ有
 ## ビルドの確認
 
 ```sh
+node --version  # v26.15.1
 npm run verify:checks
 npm run build
 node scripts/privacy.mjs
@@ -230,7 +231,7 @@ node scripts/privacy.mjs
 
 [GitHub Actions](../.github/workflows/th2-verify.yml) は PR、マージキュー、main への push、手動実行で形式検証、オフライン試験、プライバシー検査を独立して実行します。変更パスによる除外はありません。上流を自動マージする処理はありません。
 
-手元では Linux x64、Node.js 26.14.0、Git、Python 3、Xvfb、xauth、Electron のライブラリとサンドボックスが使える一般ユーザー環境を用意します。リポジトリのルートで次を実行してください。
+手元では Linux x64、Node.js 26.15.1、Git、Python 3、Xvfb、xauth、Electron のライブラリとサンドボックスが使える一般ユーザー環境を用意します。リポジトリのルートで次を実行してください。
 
 ```sh
 npm exec --yes --ignore-scripts --package=pnpm@12.26.0 -- pnpm --filter @t3tools/web... --filter @t3tools/monorepo install --frozen-lockfile --ignore-scripts

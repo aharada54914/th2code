@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "26.14.0"
+          node-version-file: package.json
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify TypeScript contracts, TLA+ models and implementation mutations
@@ -87,7 +87,7 @@ jobs:
           sparse-checkout: th2code-app
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "26.14.0"
+          node-version-file: package.json
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node scripts/prepare-job.mjs

@@ -101,6 +101,123 @@ describe("getRenderablePatch", () => {
     );
   });
 
+  it("retains every line of a large disjoint rewrite with repeated text", () => {
+    const patch = [
+      "--- a/file",
+      "+++ b/file",
+      "@@ -1,9000 +1,9000 @@",
+      "-A\n".repeat(9000) + "+B\n".repeat(9000),
+    ].join("\n");
+    const result = getRenderablePatch(patch, "pr", { ignoreWhitespace: true });
+    if (result?.kind !== "files") throw new Error("expected files");
+    expect(result.files[0]!.hunks[0]).toMatchObject({
+      additionLines: 9000,
+      deletionLines: 9000,
+      splitLineCount: 9000,
+      unifiedLineCount: 18000,
+      hunkContent: [
+        {
+          type: "change",
+          additions: 9000,
+          deletions: 9000,
+          additionLineIndex: 0,
+          deletionLineIndex: 0,
+        },
+      ],
+    });
+  });
+
+  it("keeps the longer run as context when two large shared runs swap places", () => {
+    const patch = [
+      "--- a/file",
+      "+++ b/file",
+      "@@ -1,1000 +1,1000 @@",
+      "-\uFEFFa\n".repeat(400) +
+        "-a\n".repeat(600) +
+        "+ a\n".repeat(600) +
+        "+\uFEFFa\n".repeat(400),
+    ].join("\n");
+    const result = getRenderablePatch(patch, "pr", { ignoreWhitespace: true });
+    if (result?.kind !== "files") throw new Error("expected files");
+    expect(result.files[0]!.hunks[0]).toMatchObject({
+      additionLines: 400,
+      deletionLines: 400,
+      splitLineCount: 1400,
+      unifiedLineCount: 1400,
+      hunkContent: [
+        {
+          type: "change",
+          deletions: 400,
+          additions: 0,
+          deletionLineIndex: 0,
+          additionLineIndex: 0,
+        },
+        { type: "context", lines: 600, deletionLineIndex: 400, additionLineIndex: 0 },
+        {
+          type: "change",
+          deletions: 0,
+          additions: 400,
+          deletionLineIndex: 1000,
+          additionLineIndex: 600,
+        },
+      ],
+    });
+  });
+
+  it("keeps separate changes around identical normalized anchors in a large rewrite", () => {
+    const patch = [
+      "--- a/file",
+      "+++ b/file",
+      "@@ -1,5000 +1,5000 @@",
+      ("-a\n".repeat(99) + "-anchor\n").repeat(50) + ("+b\n".repeat(99) + "+  anchor\n").repeat(50),
+    ].join("\n");
+    const result = getRenderablePatch(patch, "pr", { ignoreWhitespace: true });
+    if (result?.kind !== "files") throw new Error("expected files");
+    expect(getDiffLineStat(result.files)).toEqual({ additions: 4950, deletions: 4950 });
+    expect(result.files[0]!.hunks[0]!.hunkContent).toHaveLength(100);
+  });
+
+  it("maps sparse repeated and reordered matches back to review lines between hunks", () => {
+    const patch = [
+      "--- a/file",
+      "+++ b/file",
+      "@@ -1 +1,2 @@",
+      " start",
+      "+extra",
+      "@@ -10,5002 +11,5002 @@",
+      " head",
+      ...Array.from({ length: 5000 }, (_, i) => "-" + (["A", "X", "Y", "A"][i - 1000] ?? `a${i}`)),
+      ...Array.from({ length: 5000 }, (_, i) => "+ " + (["A", "Y", "X", "A"][i - 1002] ?? `b${i}`)),
+      " tail",
+      "@@ -6000 +6001 @@",
+      "-old",
+      "+new",
+      "",
+    ].join("\n");
+    const result = getRenderablePatch(patch, "pr", { ignoreWhitespace: true });
+    if (result?.kind !== "files") throw new Error("expected files");
+    const file = result.files[0]!;
+    expect(file.hunks[1]).toMatchObject({
+      additionLines: 4997,
+      deletionLines: 4997,
+      splitLineCount: 5005,
+      unifiedLineCount: 9999,
+    });
+    expect(file.hunks[1]!.hunkContent).toContainEqual({
+      type: "context",
+      lines: 1,
+      deletionLineIndex: 1002,
+      additionLineIndex: 1005,
+    });
+    expect(resolveDiffReviewPosition(file, 1014, "additions")).toEqual({
+      kind: "context",
+      oldLine: 1011,
+      newLine: 1014,
+      side: "right",
+    });
+    expect(file.hunks[2]).toMatchObject({ splitLineStart: 6003, unifiedLineStart: 10997 });
+  });
+
   it.each([
     ["  const x = 1;\t", "\tconst x=1;", 0, 0],
     ["const x = 1;", "const x = 2;", 1, 1],

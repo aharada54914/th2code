@@ -1,8 +1,9 @@
 # th2code の形式検証
 
-Linux x64、Node.js 26.14.0、npm、Git、Python 3、Bash、curl、tar、sha256sum を使います。作業場所は `th2code-app` です。アプリの依存関係を `npm ci --ignore-scripts` で復元してください。
+Linux x64、Node.js 26.15.1、npm、Git、Python 3、Bash、curl、tar、sha256sum を使います。作業場所は `th2code-app` です。アプリの依存関係を `npm ci --ignore-scripts` で復元してください。
 
 ```sh
+node --version  # v26.15.1
 export TH2_PROOF_HOME="$HOME/.cache/th2-verifiers-0.0.12"
 npm run setup:formal
 npm run verify:formal

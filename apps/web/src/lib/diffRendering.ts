@@ -1,4 +1,4 @@
-import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
+import { parsePatchFiles, processFile } from "@pierre/diffs/utils/parsePatchFiles";
 import {
   getResolvedOrResolveTheme,
   hasResolvedThemes,
@@ -153,6 +153,77 @@ interface RenderablePatchOptions {
 // Only what `git diff -w` ignores: Unicode spaces and the byte-order mark are real changes.
 const GIT_IGNORED_WHITESPACE = /[ \t\r\n]/g;
 
+// A disjoint 512-by-512 comparison already takes about 20 ms with jsdiff.
+const LARGE_DIFF_LINES = 1024;
+
+function diffNormalizedLines(name: string, before: string[], after: string[]) {
+  function compare(oldLines: string[], newLines: string[]) {
+    const oldContents = oldLines.join("");
+    const newContents = newLines.join("");
+    if (oldContents === newContents) return undefined;
+    return parseDiffFromFile(
+      { name, contents: oldContents },
+      { name, contents: newContents },
+      {
+        context: Infinity,
+        preferredDiffLib:
+          oldLines.length + newLines.length >= LARGE_DIFF_LINES ? "@pierre/patches" : "jsdiff",
+      },
+    ).hunks[0];
+  }
+
+  // Keep the original alignment for small edits. One-sided lines cannot enter a common subsequence.
+  if (before.length + after.length < LARGE_DIFF_LINES) return compare(before, after);
+  function sharedIndexes(lines: string[], other: Set<string>) {
+    const indexes: number[] = [];
+    for (const [index, line] of lines.entries()) {
+      if (other.has(line)) indexes.push(index);
+    }
+    return indexes;
+  }
+  const oldIndexes = sharedIndexes(before, new Set(after));
+  const newIndexes = sharedIndexes(after, new Set(before));
+  if (oldIndexes.length === before.length && newIndexes.length === after.length) {
+    return compare(before, after);
+  }
+
+  const shared = compare(
+    oldIndexes.map((index) => before[index]!),
+    newIndexes.map((index) => after[index]!),
+  );
+  // Pierre only needs row kinds to compute metadata. Keep the original text on the source file.
+  let patch = `--- a/file\n+++ b/file\n@@ -1,${before.length} +1,${after.length} @@\n`;
+  let oldIndex = 0;
+  let newIndex = 0;
+  function emitChanges(oldEnd: number, newEnd: number) {
+    patch += "-\n".repeat(oldEnd - oldIndex) + "+\n".repeat(newEnd - newIndex);
+    oldIndex = oldEnd;
+    newIndex = newEnd;
+  }
+  const content = shared?.hunkContent ?? [
+    {
+      type: "context" as const,
+      deletionLineIndex: 0,
+      additionLineIndex: 0,
+      lines: oldIndexes.length,
+    },
+  ];
+  for (const block of content) {
+    if (block.type !== "context") continue;
+    for (let i = 0; i < block.lines; i++) {
+      emitChanges(
+        oldIndexes[block.deletionLineIndex + i]!,
+        newIndexes[block.additionLineIndex + i]!,
+      );
+      patch += " \n";
+      oldIndex++;
+      newIndex++;
+    }
+  }
+  emitChanges(before.length, after.length);
+  return processFile(patch, { disableLineMatching: true, throwOnError: true })!.hunks[0];
+}
+
 function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
   let splitDelta = 0;
   let unifiedDelta = 0;
@@ -165,22 +236,13 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
         unifiedLineStart: hunk.unifiedLineStart + unifiedDelta,
       };
     }
-    const oldContents = file.deletionLines
+    const oldLines = file.deletionLines
       .slice(hunk.deletionLineIndex, hunk.deletionLineIndex + hunk.deletionCount)
-      .map((line) => `${line.replace(GIT_IGNORED_WHITESPACE, "")}\n`)
-      .join("");
-    const newContents = file.additionLines
+      .map((line) => `${line.replace(GIT_IGNORED_WHITESPACE, "")}\n`);
+    const newLines = file.additionLines
       .slice(hunk.additionLineIndex, hunk.additionLineIndex + hunk.additionCount)
-      .map((line) => `${line.replace(GIT_IGNORED_WHITESPACE, "")}\n`)
-      .join("");
-    const filtered =
-      oldContents === newContents
-        ? undefined
-        : parseDiffFromFile(
-            { name: file.name, contents: oldContents },
-            { name: file.name, contents: newContents },
-            { context: Infinity },
-          ).hunks[0];
+      .map((line) => `${line.replace(GIT_IGNORED_WHITESPACE, "")}\n`);
+    const filtered = diffNormalizedLines(file.name, oldLines, newLines);
     const next = {
       ...hunk,
       additionLines: filtered?.additionLines ?? 0,
