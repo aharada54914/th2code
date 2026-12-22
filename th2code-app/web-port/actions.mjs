@@ -24,6 +24,36 @@ export function actionSource(path, source) {
     );
     return `import { HostApprovals, HostDecision } from ${adapter};\n${source}`;
   }
+  if (path.endsWith("/apps/web/src/components/DiffPanel.tsx")) {
+    // Local projections already contain the patch. Never retain it after the row disappears.
+    replace(
+      `  const toolCallDetail = useTurnItemDetail(visible ? toolCallTarget : null);
+  const toolCallItem = useRetainedScopedValue(
+    toolCallScopeKey,
+    toolCallDetail.data?.item ?? null,
+    toolCallDetail.error === null,
+  );`,
+      `  const localTarget = toolCallTarget?.environmentId === "th2-local" ? toolCallTarget : null;
+  const toolCallDetail = useTurnItemDetail(visible && !localTarget ? toolCallTarget : null);
+  const remoteItem = useRetainedScopedValue(
+    localTarget ? null : toolCallScopeKey,
+    toolCallDetail.data?.item ?? null,
+    toolCallDetail.error === null,
+  );
+  const toolCallItem = localTarget
+    ? toolCallItems.find(({ sourceThreadId, sourceItemId, item }) =>
+        sourceThreadId === localTarget.threadId &&
+        sourceItemId === localTarget.itemId &&
+        item.type === "file_change" &&
+        turnItemDetailRevision(item) === localTarget.revision
+      )?.item ?? null
+    : remoteItem;`,
+    );
+    return (
+      'import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";\n' +
+      source
+    );
+  }
   if (!path.endsWith("/apps/web/src/components/ChatView.tsx")) return source;
 
   replace(

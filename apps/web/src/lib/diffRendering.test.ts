@@ -177,6 +177,43 @@ describe("getRenderablePatch", () => {
     expect(result.files[0]!.hunks[0]!.hunkContent).toHaveLength(100);
   });
 
+  it("maps reordered large shared runs past one-sided rows to the original review lines", () => {
+    const patch = [
+      "--- a/file",
+      "+++ b/file",
+      "@@ -0,0 +1 @@",
+      "+intro",
+      "@@ -10,514 +11,515 @@",
+      "-moved",
+      ...Array<string>(256).fill("-a"),
+      "-old",
+      ...Array<string>(256).fill("-b"),
+      ...Array<string>(256).fill("+ a"),
+      "+new",
+      "+extra",
+      ...Array<string>(256).fill("+ b"),
+      "+ moved",
+      "",
+    ].join("\n");
+    const result = getRenderablePatch(patch, "pr", { ignoreWhitespace: true });
+    if (result?.kind !== "files") throw new Error("expected files");
+    const file = result.files[0]!;
+    expect(getDiffLineStat([file])).toEqual({ additions: 4, deletions: 2 });
+    expect(file.hunks[1]!.hunkContent).toMatchObject([
+      { type: "change", deletions: 1, additions: 0 },
+      { type: "context", lines: 256, deletionLineIndex: 1, additionLineIndex: 1 },
+      { type: "change", deletions: 1, additions: 2 },
+      { type: "context", lines: 256, deletionLineIndex: 258, additionLineIndex: 259 },
+      { type: "change", deletions: 0, additions: 1 },
+    ]);
+    expect(resolveDiffReviewPosition(file, 269, "additions")).toEqual({
+      kind: "context",
+      oldLine: 268,
+      newLine: 269,
+      side: "right",
+    });
+  });
+
   it("maps sparse repeated and reordered matches back to review lines between hunks", () => {
     const patch = [
       "--- a/file",

@@ -140,6 +140,25 @@ try {
         },
       ],
     });
+    if (staged) {
+      // Keep over 1,024 shared lines across both sides after whitespace normalization.
+      const shared = Array.from({ length: 600 }, (_, i) => `shared ${i}`);
+      const count = shared.length + 1;
+      const patch = [
+        "diff --git a/sample.txt b/sample.txt",
+        "--- a/sample.txt",
+        "+++ b/sample.txt",
+        `@@ -1,${count} +1,${count} @@`,
+        "-before",
+        ...shared.map((line) => "-" + line),
+        "+after",
+        ...shared.map((line) => "+  " + line),
+        "",
+      ].join("\n");
+      store.event(id, 0, "user", original);
+      store.event(id, 0, "diff", patch);
+      store.event(id, 0, "succeeded", "Change ready.");
+    }
   } finally {
     store.db.close();
   }
@@ -190,6 +209,28 @@ try {
       await page.keyboard.press("Escape");
       await panel.waitFor({ state: "hidden" });
       console.log("Development tools: skills, files, history, shortcuts, navigation PASS");
+
+      await (await row(page, "active", original)).click();
+      await page.getByText("Change ready.", { exact: true }).waitFor();
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const changed = button("Changed 1 file");
+      const work = page.getByRole("button", { name: /^Worked for / });
+      await changed.or(work).first().waitFor();
+      if (!(await changed.isVisible())) await work.click();
+      await changed.click();
+      await button("Open diff").click();
+      await button("Collapse sample.txt").waitFor();
+      const deleted = page.locator('diffs-container [data-line][data-line-type="change-deletion"]');
+      const added = page.locator('diffs-container [data-line][data-line-type="change-addition"]');
+      await deleted.filter({ hasText: "before" }).waitFor();
+      await added.filter({ hasText: "after" }).waitFor();
+      const indentation = deleted.filter({ hasText: "shared 0" });
+      await button("Show whitespace changes").click();
+      await indentation.waitFor();
+      await button("Hide whitespace changes").click();
+      await indentation.waitFor({ state: "hidden" });
+      await added.filter({ hasText: "after" }).waitFor();
+      console.log("Tool call diff: rendered changes and whitespace toggle PASS");
     });
   }
   await launch(async (page) => {
