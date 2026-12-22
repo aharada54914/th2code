@@ -2,6 +2,7 @@ import * as NodeAssert from "node:assert/strict";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "playwright";
 import { Store } from "../host/store.ts";
@@ -225,12 +226,31 @@ try {
       await deleted.filter({ hasText: "before" }).waitFor();
       await added.filter({ hasText: "after" }).waitFor();
       const indentation = deleted.filter({ hasText: "shared 0" });
+      assert.equal(await indentation.count(), 0);
       await button("Show whitespace changes").click();
       await indentation.waitFor();
       await button("Hide whitespace changes").click();
       await indentation.waitFor({ state: "hidden" });
       await added.filter({ hasText: "after" }).waitFor();
-      console.log("Tool call diff: rendered changes and whitespace toggle PASS");
+
+      using db = new DatabaseSync(join(profile, "sessions.db"));
+      const diff = db
+        .prepare(
+          "DELETE FROM events WHERE sessionId=? AND seq=2 AND kind='diff' RETURNING rowid, *",
+        )
+        .get(id);
+      assert(diff);
+      try {
+        await page.getByText("No patch available for this selection.", { exact: true }).waitFor();
+        assert.equal(await deleted.or(added).count(), 0);
+        assert.equal(await button("Collapse sample.txt").count(), 0);
+      } finally {
+        // Store.events() reads in rowid order across restarts.
+        db.prepare(
+          "INSERT INTO events(rowid,eventId,sessionId,agent,seq,kind,text) VALUES ($rowid,$eventId,$sessionId,$agent,$seq,$kind,$text)",
+        ).run(diff);
+      }
+      console.log("Tool call diff: rendered changes, whitespace toggle and missing patch PASS");
     });
   }
   await launch(async (page) => {
