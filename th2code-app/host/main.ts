@@ -2,6 +2,7 @@ import { Development, localPreview } from "./workspace.ts";
 import { skills } from "./projectFiles.ts";
 import { randomUUID } from "node:crypto";
 import { allowRendererRequest } from "./guards.ts";
+import { watchGpuFallback } from "./gpuFallback.ts";
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, session } from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -62,6 +63,7 @@ app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-sync");
 app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
 app.enableSandbox();
+watchGpuFallback(app);
 // Chromium may schedule dictionary downloads before a window exists.
 app.on("session-created", (ses) => {
   ses.setSpellCheckerDictionaryDownloadURL(
