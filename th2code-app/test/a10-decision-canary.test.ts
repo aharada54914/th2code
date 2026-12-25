@@ -159,7 +159,12 @@ async function fixture(t: TestContext, mockProbe = false) {
       enableSandbox: noop,
       requestSingleInstanceLock: () => true,
       getPath: () => root,
-      commandLine: { hasSwitch: () => false, appendSwitch: noop },
+      commandLine: {
+        hasSwitch: () => false,
+        getSwitchValue: () => "",
+        appendSwitch: noop,
+        removeSwitch: noop,
+      },
       whenReady: () => ({
         then: (init: () => Promise<void>) => {
           ready = init();
