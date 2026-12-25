@@ -414,6 +414,26 @@ async function run(feature, names, dir, saved, restart = false) {
     }
     await page.waitForLoadState("load", { timeout: 12000 });
     await page.getByRole("button", { name: /^(Settings|設定)$/ }).waitFor({ timeout: 12000 });
+    if (process.platform === "linux" && mode === "production") {
+      const recovered = await page.evaluate(() => {
+        const memory = new WebAssembly.Memory({ initial: 1 });
+        // Import one page as a.m and export r(i32) to read one unsigned byte at the given offset.
+        const mod = new WebAssembly.Module(
+          new Uint8Array([
+            0, 97, 115, 109, 1, 0, 0, 0, 1, 6, 1, 96, 1, 127, 1, 127, 2, 8, 1, 1, 97, 1, 109, 2, 0,
+            1, 3, 2, 1, 0, 7, 5, 1, 1, 114, 0, 0, 10, 9, 1, 7, 0, 32, 0, 45, 0, 0, 11,
+          ]),
+        );
+        const read = new WebAssembly.Instance(mod, { a: { m: memory } }).exports.r;
+        try {
+          read(memory.buffer.byteLength);
+          return false;
+        } catch (error) {
+          return error instanceof WebAssembly.RuntimeError && read(0) === 0;
+        }
+      });
+      assert(recovered, "Expected a catchable Wasm bounds error followed by a successful read");
+    }
     assert.equal(
       realpathSync(await app.evaluate(({ app }) => app.getAppPath())),
       realpathSync(target),
