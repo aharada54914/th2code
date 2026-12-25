@@ -62,6 +62,15 @@ app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-sync");
 app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
+if (process.platform === "linux") {
+  // Electron 45.8.2 can segfault on Wasm bounds traps in sandboxed Linux renderers.
+  const disabled = app.commandLine.getSwitchValue("disable-features");
+  const feature = "WebAssemblyTrapHandler";
+  if (!disabled.split(",").some((name) => name.trim() === feature)) {
+    app.commandLine.removeSwitch("disable-features");
+    app.commandLine.appendSwitch("disable-features", disabled ? disabled + "," + feature : feature);
+  }
+}
 app.enableSandbox();
 watchGpuFallback(app);
 // Chromium may schedule dictionary downloads before a window exists.
