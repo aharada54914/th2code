@@ -28,5 +28,5 @@ image temurin-jre-21.0.13.1%2B2-linux-x64 89ea41468aff985f4bcbf9763c71b8bedf8526
 image lean-4.34.0-linux-x64 8a3075c88707951cbcbe35999c37a101b0331a11cca899dfbbdf81b52c37ad7e tools/lean/4.34.0
 image lemmascript-0.6.19-linux-x64 f94d4d6f0c12e3c8f6e06b7b60e604531fc358dbb0beeca5745c3c7ad4a5b6b0 tools/lemmascript/0.6.19
 image lemmascript-lake-b360450d23a5b82be14dd40a7e6d861cc537b5b0.part1 a767654697af4b79203d76a5b7a0ab62096ef0cc748ae72827d07703c5305776 vendor
-fetch https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
+fetch https://open-vsx.org/vscode/asset/tlaplus/vscode-ide/2026.12.160236/Microsoft.VisualStudio.Code.WebResources/extension/tools/tla2tools.jar b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
 mv download tla.jar

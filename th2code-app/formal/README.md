@@ -9,7 +9,9 @@ npm run setup:formal
 npm run verify:formal
 ```
 
-初回だけ、リポジトリ外の未使用パスに約 5 GB の検証ツールを展開します。取得には GitHub と npm への接続が必要です。再実行時は同じ環境変数で `verify:formal` だけ実行します。バージョンを上げる際は [GitHub Next の配布物](https://github.com/githubnext/pdd-kit/releases) と [TLC](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) を再確認し、`setup.sh` の SHA-256 も更新してください。製品への組み込み、エディタへのプラグイン導入、AI アカウントの設定は行いません。
+初回だけ、リポジトリ外の未使用パスに約 5 GB の検証ツールを展開します。取得には GitHub、npm、Open VSX への接続が必要です。再実行時は同じ環境変数で `verify:formal` だけ実行します。
+
+GitHub のリリースタグ `v1.8.0` の配布物は継続的に差し替わるため、[TLC](https://open-vsx.org/extension/tlaplus/vscode-ide/2026.12.160236) は Open VSX で公開されている公式 TLA+ 拡張の版を `2026.12.160236` に固定し、JAR だけを直接取得します。更新時は [GitHub Next の配布物](https://github.com/githubnext/pdd-kit/releases) を再確認してください。TLC の取得元だけを変える場合は、固定の SHA-256 を維持してください。JAR 自体の版を上げる場合は、取得元と SHA-256 を検証し、`setup.sh` と `check.py` の照合値を新しい SHA-256 に揃え、反例の状態数と遷移列を再検証してから `checked.json` の基準を更新してください。製品への組み込み、エディタへのプラグイン導入、AI アカウントの設定は行いません。
 
 ## TypeScript の判定
 
